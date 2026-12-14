@@ -1,5 +1,6 @@
 // Render con contexto: el soporte colgado en una pared, con la bandeja, la varilla encendida y humo.
 // Uso: NODE_PATH=$(npm root -g) node tools/render_contexto.mjs modelo.json salida_base [ancho alto]
+// Cámaras opcionales: CAMS='[[[x,y,z],[tx,ty,tz],fov], ...]'
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve, dirname, join} from 'node:path';
@@ -22,7 +23,7 @@ await page.goto('http://cad.local/');
 await page.waitForFunction(() => window.cadAPI);
 await page.evaluate(m => cadAPI.load(m), model);
 await page.waitForTimeout(500);
-const shots = await page.evaluate(async ({W, H}) => {
+const shots = await page.evaluate(async ({W, H, CAMS}) => {
   const {THREE, scene, cam, renderer, result, parts, copies, grid, tc} = cadAPI.three();
   W = +W; H = +H;
   // limpiar la escena de CAD
@@ -95,9 +96,10 @@ const shots = await page.evaluate(async ({W, H}) => {
   const shot = (pos, target, fov) => { cam.fov = fov; cam.aspect = W / H; cam.near = 5; cam.far = 5000; cam.updateProjectionMatrix();
     cam.position.set(...pos); cam.up.set(0, 0, 1); cam.lookAt(new THREE.Vector3(...target)); renderer.render(scene, cam);
     return renderer.domElement.toDataURL('image/png'); };
-  return [shot([200, 380, 150], [4, 0, 74], 34), shot([-190, 140, 80], [-80, 0, 14], 28)];
-}, {W, H});
-const names = ['', '_detalle'];
+  const C = CAMS || [[[200, 380, 150], [4, 0, 74], 34], [[-190, 140, 80], [-80, 0, 14], 28]];
+  return C.map(c => shot(...c));
+}, {W, H, CAMS: process.env.CAMS ? JSON.parse(process.env.CAMS) : null});
+const names = ['', '_detalle', '_3', '_4'];
 shots.forEach((d, i) => writeFileSync(`${outBase}${names[i]}.png`, Buffer.from(d.split(',')[1], 'base64')));
 console.log('ok', shots.length);
 await browser.close();
