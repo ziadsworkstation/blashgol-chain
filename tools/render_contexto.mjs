@@ -10,9 +10,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [modelPath, outBase = 'contexto', W = '1800', H = '1150'] = process.argv.slice(2);
 const model = JSON.parse(readFileSync(modelPath, 'utf8'));
 const ojo = model.objects.find(o => o.id === 'ojo');
-const screws = ojo ? [[ojo.pos[0], ojo.pos[2] + 8], ...(ojo.mir?.x ? [[-ojo.pos[0], ojo.pos[2] + 8]] : [])] : [[-70, 48], [70, 48]];
-const stick = model.objects.find(o => /varilla/i.test(o.id)) || {pos: [-11.4, 0, 81.7], rot: [0, 42, 0], p: {h: 220}};
-model.objects = model.objects.filter(o => !/varilla/i.test(o.id)); // la varilla se dibuja aparte, con brasa y humo
+const screws = ojo ? [[ojo.pos[0], ojo.pos[2] + 8], ...(ojo.mir?.x ? [[-ojo.pos[0], ojo.pos[2] + 8]] : []),
+  ...(ojo.pat?.t === 'lin' ? Array.from({length: ojo.pat.n - 1}, (_, k) => [ojo.pos[0] + ojo.pat.d[0] * (k + 1), ojo.pos[2] + 8 + ojo.pat.d[2] * (k + 1)]) : [])] : [[-70, 48], [70, 48]];
+const placa = model.objects.find(o => o.id === 'placa');
+const wallY = placa ? placa.pos[1] : -19.75, fs = wallY < 0 ? 1 : -1; // fs: sentido hacia el frente
+const stick = model.objects.find(o => /^(ref_)?varilla$/i.test(o.id)) || {pos: [-11.4, 0, 81.7], rot: [0, 42, 0], p: {h: 220}};
+model.objects = model.objects.filter(o => o !== stick); // la varilla encendida se dibuja aparte, con brasa y humo
 const browser = await chromium.launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const page = await browser.newPage({viewport: {width: 1280, height: 820}});
 page.on('pageerror', e => console.error('page error:', e.message));
@@ -26,7 +29,7 @@ await page.goto('http://cad.local/');
 await page.waitForFunction(() => window.cadAPI);
 await page.evaluate(m => cadAPI.load(m), model);
 await page.waitForTimeout(500);
-const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS}) => {
+const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS, WALLY, FS}) => {
   const {THREE, scene, cam, renderer, result, parts, copies, grid, tc} = cadAPI.three();
   W = +W; H = +H;
   // limpiar la escena de CAD
@@ -41,7 +44,8 @@ const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS}) => {
   res.castShadow = res.receiveShadow = true;
   const mats = Array.isArray(res.material) ? res.material : [res.material];
   res.material = mats.map(m => {
-    const steel = m.color.r > 0.2; // bandeja gris claro frente al soporte casi negro
+    const c = m.color; const steel = c.r > 0.2 && c.g > 0.2 && c.b > 0.2; // gris claro = acero de la bandeja
+    if (!steel && c.r > c.b * 1.5) return new THREE.MeshStandardMaterial({color: m.color, roughness: .8}); // madera / papel
     return new THREE.MeshStandardMaterial({color: steel ? 0xc4cad0 : 0x2a2e33, metalness: steel ? 0.8 : 0.25,
       roughness: steel ? 0.3 : 0.55, side: THREE.DoubleSide});
   });
@@ -52,13 +56,13 @@ const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS}) => {
     g.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2); }
   const tex = new THREE.CanvasTexture(tc2); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(6, 4); tex.colorSpace = THREE.SRGBColorSpace;
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1000), new THREE.MeshStandardMaterial({map: tex, roughness: .95, side: THREE.DoubleSide, envMapIntensity: .12}));
-  wall.rotation.x = -Math.PI / 2; wall.position.set(0, -20.55, 150); wall.receiveShadow = true; ctx.add(wall);
+  wall.rotation.x = -Math.PI / 2; wall.position.set(0, WALLY - FS * 0.8, 150); wall.receiveShadow = true; ctx.add(wall);
   // tornillos en los ojales (cabeza Ø7 apoyada arriba de la ranura)
   const zinc = new THREE.MeshStandardMaterial({color: 0xb7bcc2, metalness: .9, roughness: .3});
   for (const [x, z] of SCREWS) { const h = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1.6, 32), zinc);
-    h.position.set(x, -18.2, z); h.castShadow = true; ctx.add(h);
+    h.position.set(x, WALLY + FS * 1.55, z); h.castShadow = true; ctx.add(h);
     const sl = new THREE.Mesh(new THREE.BoxGeometry(4.5, .5, .7), new THREE.MeshStandardMaterial({color: 0x555a60}));
-    sl.position.set(x, -17.35, z); sl.rotation.y = .6; ctx.add(sl); }
+    sl.position.set(x, WALLY + FS * 2.4, z); sl.rotation.y = .6; ctx.add(sl); }
   // varilla: palo de bambú + recubrimiento de incienso + brasa
   const dir = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...STICK.rot.map(THREE.MathUtils.degToRad)));
   const tip0 = new THREE.Vector3(...STICK.pos).addScaledVector(dir, -STICK.p.h / 2 + 0.2);
@@ -84,12 +88,12 @@ const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS}) => {
         opacity: (s === 0 ? .5 : .3) * (1 - t * .8) ** 1.3}));
       const size = 3 + t * 30 + rnd() * 4; sp.scale.set(size, size, 1); sp.position.copy(q).add(new THREE.Vector3((rnd() - .5) * t * 6, (rnd() - .5) * t * 6, 0)); ctx.add(sp); } }
   // luces: ventana cálida arriba a la izquierda + relleno + rebote
-  const key = new THREE.DirectionalLight(0xfff1dd, 3.2); key.position.set(-260, 420, 520); key.target.position.set(0, -20, 30);
+  const key = new THREE.DirectionalLight(0xfff1dd, 3.2); key.position.set(-260 * FS, 420 * FS, 520); key.target.position.set(0, WALLY, 30);
   key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0004; key.shadow.normalBias = .4;
   Object.assign(key.shadow.camera, {left: -260, right: 260, top: 260, bottom: -260, near: 50, far: 1400}); key.shadow.radius = 6;
   ctx.add(key, key.target);
   ctx.add(new THREE.HemisphereLight(0xf3ede4, 0x5a5048, .9));
-  const fill = new THREE.DirectionalLight(0xcfe0ff, .55); fill.position.set(400, 300, 80); ctx.add(fill);
+  const fill = new THREE.DirectionalLight(0xcfe0ff, .55); fill.position.set(400 * FS, 300 * FS, 80); ctx.add(fill);
   scene.background = new THREE.Color(0xe6dfd3);
   try { const {RoomEnvironment} = await import('three/addons/environments/RoomEnvironment.js');
     const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -100,9 +104,9 @@ const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS}) => {
   const shot = (pos, target, fov) => { cam.fov = fov; cam.aspect = W / H; cam.near = 5; cam.far = 5000; cam.updateProjectionMatrix();
     cam.position.set(...pos); cam.up.set(0, 0, 1); cam.lookAt(new THREE.Vector3(...target)); renderer.render(scene, cam);
     return renderer.domElement.toDataURL('image/png'); };
-  const C = CAMS || [[[200, 380, 150], [4, 0, 74], 34], [[-190, 140, 80], [-80, 0, 14], 28]];
+  const C = CAMS || [[[200, 380 * FS, 150], [4, 0, 74], 34], [[-190, 140 * FS, 80], [-80, 0, 14], 28]];
   return C.map(c => shot(...c));
-}, {W, H, STICK: stick, SCREWS: screws, CAMS: process.env.CAMS ? JSON.parse(process.env.CAMS) : null});
+}, {W, H, STICK: stick, SCREWS: screws, WALLY: wallY, FS: fs, CAMS: process.env.CAMS ? JSON.parse(process.env.CAMS) : null});
 const names = ['', '_detalle', '_3', '_4'];
 shots.forEach((d, i) => writeFileSync(`${outBase}${names[i]}.png`, Buffer.from(d.split(',')[1], 'base64')));
 console.log('ok', shots.length);
