@@ -9,6 +9,9 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [modelPath, outBase = 'contexto', W = '1800', H = '1150'] = process.argv.slice(2);
 const model = JSON.parse(readFileSync(modelPath, 'utf8'));
+const ojo = model.objects.find(o => o.id === 'ojo');
+const screws = ojo ? [[ojo.pos[0], ojo.pos[2] + 8], ...(ojo.mir?.x ? [[-ojo.pos[0], ojo.pos[2] + 8]] : [])] : [[-70, 48], [70, 48]];
+const stick = model.objects.find(o => /varilla/i.test(o.id)) || {pos: [-11.4, 0, 81.7], rot: [0, 42, 0], p: {h: 220}};
 model.objects = model.objects.filter(o => !/varilla/i.test(o.id)); // la varilla se dibuja aparte, con brasa y humo
 const browser = await chromium.launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const page = await browser.newPage({viewport: {width: 1280, height: 820}});
@@ -23,7 +26,7 @@ await page.goto('http://cad.local/');
 await page.waitForFunction(() => window.cadAPI);
 await page.evaluate(m => cadAPI.load(m), model);
 await page.waitForTimeout(500);
-const shots = await page.evaluate(async ({W, H, CAMS}) => {
+const shots = await page.evaluate(async ({W, H, CAMS, STICK, SCREWS}) => {
   const {THREE, scene, cam, renderer, result, parts, copies, grid, tc} = cadAPI.three();
   W = +W; H = +H;
   // limpiar la escena de CAD
@@ -49,15 +52,16 @@ const shots = await page.evaluate(async ({W, H, CAMS}) => {
     g.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2); }
   const tex = new THREE.CanvasTexture(tc2); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(6, 4); tex.colorSpace = THREE.SRGBColorSpace;
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1000), new THREE.MeshStandardMaterial({map: tex, roughness: .95, side: THREE.DoubleSide, envMapIntensity: .12}));
-  wall.rotation.x = -Math.PI / 2; wall.position.set(0, -20.55, 120); wall.receiveShadow = true; ctx.add(wall);
+  wall.rotation.x = -Math.PI / 2; wall.position.set(0, -20.55, 150); wall.receiveShadow = true; ctx.add(wall);
   // tornillos en los ojales (cabeza Ø7 apoyada arriba de la ranura)
   const zinc = new THREE.MeshStandardMaterial({color: 0xb7bcc2, metalness: .9, roughness: .3});
-  for (const x of [-70, 70]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1.6, 32), zinc);
-    h.position.set(x, -18.2, 48); h.castShadow = true; ctx.add(h);
+  for (const [x, z] of SCREWS) { const h = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1.6, 32), zinc);
+    h.position.set(x, -18.2, z); h.castShadow = true; ctx.add(h);
     const sl = new THREE.Mesh(new THREE.BoxGeometry(4.5, .5, .7), new THREE.MeshStandardMaterial({color: 0x555a60}));
-    sl.position.set(x, -17.35, 48); sl.rotation.y = .6; ctx.add(sl); }
+    sl.position.set(x, -17.35, z); sl.rotation.y = .6; ctx.add(sl); }
   // varilla: palo de bambú + recubrimiento de incienso + brasa
-  const dir = new THREE.Vector3(Math.sin(0.733), 0, Math.cos(0.733)), tip0 = new THREE.Vector3(-85, 0, 0.2);
+  const dir = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(...STICK.rot.map(THREE.MathUtils.degToRad)));
+  const tip0 = new THREE.Vector3(...STICK.pos).addScaledVector(dir, -STICK.p.h / 2 + 0.2);
   const seg = (a, b, r, mat) => { const len = b - a, m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), mat);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); m.position.copy(tip0).addScaledVector(dir, a + len / 2); m.castShadow = true; ctx.add(m); return m; };
   seg(0, 70, .75, new THREE.MeshStandardMaterial({color: 0xb08a55, roughness: .8}));
@@ -98,7 +102,7 @@ const shots = await page.evaluate(async ({W, H, CAMS}) => {
     return renderer.domElement.toDataURL('image/png'); };
   const C = CAMS || [[[200, 380, 150], [4, 0, 74], 34], [[-190, 140, 80], [-80, 0, 14], 28]];
   return C.map(c => shot(...c));
-}, {W, H, CAMS: process.env.CAMS ? JSON.parse(process.env.CAMS) : null});
+}, {W, H, STICK: stick, SCREWS: screws, CAMS: process.env.CAMS ? JSON.parse(process.env.CAMS) : null});
 const names = ['', '_detalle', '_3', '_4'];
 shots.forEach((d, i) => writeFileSync(`${outBase}${names[i]}.png`, Buffer.from(d.split(',')[1], 'base64')));
 console.log('ok', shots.length);
