@@ -1145,7 +1145,8 @@ async function askAI(text){if(!sample)return toast('El asistente rÃ¡pido no estÃ
 $('#cstop').onclick=()=>aiCtl?.abort();
 
 window.cadAPI={load:m=>{const c=clean(m);model.name=c.name;model.objects=c.objects;model.refs=c.refs;sel=null;rebuild();ui();fit(VIEWS.iso)},
- view:v=>{fit(VIEWS[v]);orbit.update();renderer.render(scene,cam)},stl:stlText,model:()=>model,select,openSketch};
+ view:v=>{fit(VIEWS[v]);orbit.update();renderer.render(scene,cam)},stl:stlText,model:()=>model,select,openSketch,
+ three:()=>({THREE,scene,cam,renderer,orbit,result,parts,copies,grid,tc})};
 
 drawGrid();ui();fit(VIEWS.iso);renderChat();
 (async()=>{
