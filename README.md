@@ -75,3 +75,16 @@ node tools/render.mjs models/ejemplo.json vista.png iso --stl pieza.stl
 ```
 
 Requiere Playwright instalado (`NODE_PATH` debe apuntar a él si es global).
+
+### Render fotorrealista (Blender/Cycles)
+
+```bash
+python3 -m venv venv && venv/bin/pip install bpy pillow numpy   # bpy 5.x con Python 3.13
+node tools/export_geo.mjs modelo.json tmp/geo.json      # malla evaluada + materiales, varilla y tornillos
+node tools/pack_textures.mjs tmp                         # texturas de los paquetes de incienso
+venv/bin/python tools/render_cycles.py tmp/geo.json tmp renders/cycles 192 1800   # muestras, ancho
+```
+
+Escena: estantería de roble sobre mueble bajo terracota, pared de microcemento, luz de sol a través de
+una ventana con hojas, humo volumétrico y profundidad de campo. Planos: contexto, medio, paquetes, varilla
+(se puede pasar una lista como 6º argumento). `EXPO` ajusta la exposición (por defecto -0.6).
