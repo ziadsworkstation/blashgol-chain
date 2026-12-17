@@ -30,7 +30,7 @@ const geo = await page.evaluate(() => {
   const mesh = result.children[0]; mesh.updateMatrixWorld(true);
   const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
   g.applyMatrix4(mesh.matrixWorld);
-  const mats = [].concat(mesh.material).map(m => m.color.toArray());
+  const mats = [].concat(mesh.material).map(m => [...m.color.toArray(), m.roughness, m.metalness]);  // color lineal + acabado
   const groups = g.groups.length ? g.groups.map(x => [x.start, x.count, x.materialIndex]) : [[0, g.attributes.position.count, 0]];
   const r = a => Array.from(a, v => Math.round(v * 1000) / 1000);
   return {pos: r(g.attributes.position.array), groups, mats};

@@ -1,0 +1,125 @@
+# Render de producto con Blender/Cycles para las gafas de asistencia: estudio con fondo curvo,
+# softboxes y tiras de luz que se reflejan en el visor espejado.
+# Uso:
+#   node tools/export_geo.mjs models/gafas_asistencia.json geo.json
+#   python tools/render_gafas_cycles.py geo.json carpeta_salida [muestras] [ancho] [planos]
+import sys, os, json, math
+import bpy, bmesh
+from mathutils import Vector
+
+geo_path, out_dir = sys.argv[1:3]
+SAMPLES = int(sys.argv[3]) if len(sys.argv) > 3 else 256
+WIDTH = int(sys.argv[4]) if len(sys.argv) > 4 else 1800
+ONLY = sys.argv[5].split(',') if len(sys.argv) > 5 else None
+os.makedirs(out_dir, exist_ok=True)
+geo = json.load(open(geo_path))
+S = 0.001
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc = bpy.context.scene; col = sc.collection
+
+def srgb(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c)
+
+def mat(name, color, rough=.5, metal=0., coat=0., coat_rough=.1, ior=1.5, bump=None, sss=0.):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal; b.inputs['Coat Weight'].default_value = coat
+    b.inputs['Coat Roughness'].default_value = coat_rough; b.inputs['IOR'].default_value = ior
+    if bump:
+        scale, strength = bump
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = scale; n.inputs['Detail'].default_value = 8
+        bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = strength
+        nt.links.new(n.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+# ---------- materiales
+M = {
+    'visor': mat('visor_espejo_negro', (.035, .036, .04), rough=.025, metal=1., coat=1., coat_rough=.02),
+    'pa12': mat('pa12_negro_mate', srgb('#1a1b1d'), rough=.62, bump=(9000, .12)),          # sinterizado: grano fino
+    'tapa': mat('tapa_negro_satinado', srgb('#202124'), rough=.42, bump=(9000, .06)),
+    'acero': mat('tornillo_acero', srgb('#9a9ea4'), rough=.22, metal=1.),
+    'boton': mat('boton_goma', srgb('#26272a'), rough=.75),
+    'objetivo': mat('objetivo_camara', srgb('#101a2e'), rough=.02, coat=1., coat_rough=.0, metal=.3),
+    'interno': mat('componente', srgb('#2a2c2f'), rough=.6),
+}
+def classify(c):
+    r, g, b, rough, metal = (c + [.55, .05])[:5]
+    if metal > .5 or (max(r, g, b) < .006 and rough > .3 and r < .005): return 'visor'
+    if b > 2 * r and b > .1: return 'objetivo'
+    if abs(r - .011) < .003: return 'pa12'
+    if abs(r - .017) < .003: return 'tapa'
+    if abs(r - .091) < .01: return 'acero'
+    if abs(r - .023) < .003: return 'boton'
+    return 'interno'
+keys = list(M)
+P = geo['pos']; tri = len(P) // 9
+me = bpy.data.meshes.new('gafas')
+me.from_pydata([(P[i] * S, P[i + 1] * S, P[i + 2] * S) for i in range(0, len(P), 3)], [], [(3 * t, 3 * t + 1, 3 * t + 2) for t in range(tri)])
+for k in keys: me.materials.append(M[k])
+mi = [0] * tri
+for start, count, m in geo['groups']:
+    k = keys.index(classify(list(geo['mats'][m])))
+    for t in range(start // 3, (start + count) // 3): mi[t] = k
+me.polygons.foreach_set('material_index', mi)
+bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.00001); bm.to_mesh(me); bm.free()
+for p in me.polygons: p.use_smooth = True
+me.set_sharp_from_angle(angle=math.radians(32))
+ob = bpy.data.objects.new('gafas', me); col.objects.link(ob)
+
+# ---------- estudio: fondo curvo (ciclorama) gris cálido
+cyc_m = mat('fondo', srgb('#34322f'), rough=.8)
+verts, faces = [], []
+W, R, BACK, H = 3.0, .45, -1.2, 2.0     # m; el ciclorama sube por detrás (+Y), la cámara mira desde −Y
+prof = [(y, 0) for y in (-2.5, BACK + 1.6, 0.0)]
+prof = [(-2.5, 0.), (0.25, 0.)] + [(0.25 + R * math.sin(a), R - R * math.cos(a)) for a in [i * math.pi / 2 / 16 for i in range(1, 17)]] + [(0.25 + R, H)]
+for x in (-W / 2, W / 2):
+    for y, z in prof: verts.append((x, y, z))
+n = len(prof)
+for k in range(n - 1): faces.append((k, k + 1, n + k + 1, n + k))
+cyc = bpy.data.objects.new('ciclorama', bpy.data.meshes.new('ciclorama')); cyc.data.from_pydata(verts, [], faces)
+for p in cyc.data.polygons: p.use_smooth = True
+cyc.data.materials.append(cyc_m); col.objects.link(cyc)
+
+def area(name, size, size_y, energy, loc, target, color=(1, 1, 1), visible=False, shape='RECTANGLE', spread=None):
+    l = bpy.data.lights.new(name, 'AREA'); l.shape = shape; l.size = size; l.size_y = size_y; l.energy = energy; l.color = color
+    if spread: l.spread = math.radians(spread)
+    o = bpy.data.objects.new(name, l); col.objects.link(o); o.location = loc
+    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y')
+    o.visible_camera = visible; return o
+# key: softbox grande arriba a la izquierda delante; relleno suave a la derecha; contraluz; dos tiras para el visor
+area('key', .9, .6, 14, (-.45, -.55, .55), (0, .03, .02), (1, .97, .93))
+area('relleno', 1.2, 1.2, 4, (.7, -.4, .25), (0, .03, .02), (.92, .95, 1))
+area('contra', .6, .25, 10, (.1, .55, .45), (0, .03, .02), (1, .95, .88))
+area('tira_sup', 1.4, .06, 9, (0, -.35, .42), (0, .0, .02), (1, 1, 1))
+area('tira_lat', .05, .9, 6, (-.55, -.25, .12), (0, .0, .02), (1, 1, 1))
+world = bpy.data.worlds.new('mundo'); sc.world = world; world.use_nodes = True
+bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (*srgb('#d8d3cc'), 1); bg.inputs['Strength'].default_value = .008
+
+# ---------- render
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES
+sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .01; sc.cycles.use_denoising = True
+sc.cycles.max_bounces = 10; sc.cycles.glossy_bounces = 6; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
+sc.render.resolution_x = WIDTH; sc.render.resolution_y = int(WIDTH * 2 / 3)
+sc.view_settings.view_transform = 'AgX'
+for look in ('AgX - Medium High Contrast', 'Medium High Contrast'):
+    try: sc.view_settings.look = look; break
+    except Exception: pass
+sc.view_settings.exposure = float(os.environ.get('EXPO', '0'))
+camd = bpy.data.cameras.new('cam'); cam = bpy.data.objects.new('cam', camd); col.objects.link(cam); sc.camera = cam
+SHOTS = [  # nombre, posición (mm), objetivo (mm), focal, f/
+    ('heroe', (-260, -330, 150), (0, 45, 22), 70, 5.6),
+    ('frontal', (0, -520, 60), (0, 40, 24), 90, 8),
+    ('modulo', (-330, 70, 110), (-72, 60, 30), 85, 4),
+    ('camara', (-60, -160, 70), (0, 0, 33), 100, 3.2),
+]
+for name, pos, tgt, lens, fs in SHOTS:
+    if ONLY and name not in ONLY: continue
+    cam.location = Vector(pos) * S; dv = (Vector(tgt) - Vector(pos)) * S
+    cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
+    camd.lens = lens; camd.sensor_width = 36; camd.clip_start = .005
+    camd.dof.use_dof = True; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
+    sc.render.filepath = os.path.join(out_dir, f'gafas_{name}.png')
+    bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
