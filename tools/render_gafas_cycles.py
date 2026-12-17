@@ -35,13 +35,16 @@ def mat(name, color, rough=.5, metal=0., coat=0., coat_rough=.1, ior=1.5, bump=N
         nt.links.new(n.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], b.inputs['Normal'])
     return m
 
-# ---------- materiales
+# ---------- materiales (MONTURA=blanco → montura blanca mate)
+BLANCO = os.environ.get('MONTURA') == 'blanco'
 M = {
     'visor': mat('visor_espejo_negro', (.035, .036, .04), rough=.025, metal=1., coat=1., coat_rough=.02),
-    'pa12': mat('pa12_negro_mate', srgb('#1a1b1d'), rough=.62, bump=(9000, .12)),          # sinterizado: grano fino
-    'tapa': mat('tapa_negro_satinado', srgb('#202124'), rough=.42, bump=(9000, .06)),
+    'pa12': mat('pa12_blanco_mate', srgb('#e4e2dd'), rough=.6, bump=(9000, .1)) if BLANCO else
+            mat('pa12_negro_mate', srgb('#1a1b1d'), rough=.62, bump=(9000, .12)),          # sinterizado: grano fino
+    'tapa': mat('tapa_blanco_satinado', srgb('#eeece8'), rough=.4, bump=(9000, .05)) if BLANCO else
+            mat('tapa_negro_satinado', srgb('#202124'), rough=.42, bump=(9000, .06)),
     'acero': mat('tornillo_acero', srgb('#9a9ea4'), rough=.22, metal=1.),
-    'boton': mat('boton_goma', srgb('#26272a'), rough=.75),
+    'boton': mat('boton_goma', srgb('#d6d4cf' if BLANCO else '#26272a'), rough=.75),
     'objetivo': mat('objetivo_camara', srgb('#101a2e'), rough=.02, coat=1., coat_rough=.0, metal=.3),
     'interno': mat('componente', srgb('#2a2c2f'), rough=.6),
 }
@@ -121,5 +124,5 @@ for name, pos, tgt, lens, fs in SHOTS:
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
     camd.lens = lens; camd.sensor_width = 36; camd.clip_start = .005
     camd.dof.use_dof = True; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
-    sc.render.filepath = os.path.join(out_dir, f'gafas_{name}.png')
+    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_') + name + '.png')
     bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
