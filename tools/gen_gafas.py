@@ -1,6 +1,6 @@
 import json, math, sys
 CY = 103.0          # centro del arco del frontal (vista en planta); el frontal mira hacia -Y
-FR, LENS, REF = '#1b1c1e', '#3a3f47', None
+FR, LENS, REF = '#1b1c1e', '#0d0e10', None
 objs = []
 def r(v): return round(v, 2)
 def arc_band(Ro, Ri, tmax_deg, n=28, t0=None):
@@ -27,23 +27,23 @@ MX = {"x": True, "y": False, "z": False}
 TL = math.degrees(math.asin(73 / 110))   # 41.6°: el frontal mide 146 mm de ancho
 
 # 1. Lente de una pieza (2 mm), curvada R110 en planta, recortada con el contorno frontal
-ext('lente', 'Lente envolvente de una pieza 2 mm (R110 en planta)', arc_band(110, 108, TL, 40), [0, 0, -31], [0, 0, 0], 48, color=LENS)
-outline = [[-73, 16, 7], [73, 16, 7], [73, -12, 10], [64, -27, 10], [40, -30, 14], [21, -26, 6], [11, -13, 5], [0, -9, 4],
+ext('lente', 'Visor: lámina reflectante negra 2 mm (opaca, R110 en planta)', arc_band(110, 108, TL, 40), [0, 0, -31], [0, 0, 0], 50, color=LENS, fin='espejo')
+outline = [[-73, 18, 7], [73, 18, 7], [73, -12, 10], [64, -27, 10], [40, -30, 14], [21, -26, 6], [11, -13, 5], [0, -9, 4],
            [-11, -13, 5], [-21, -26, 6], [-40, -30, 14], [-64, -27, 10], [-73, -12, 10]]
 ext('contorno', 'Contorno frontal 146 × 46 (intersección)', outline, [0, 0, 0], [90, 0, 0], 70, op='int', color=LENS, sym=1)
 
 # 2. Montura superior (ceja) con canal para el cable plano
 TB = 38
-ext('ceja', 'Montura superior (ceja) 8,5 × 11,5 mm', arc_band(110.6, 102, TB, 36), [0, 0, 6], [0, 0, 0], 11.5)
+ext('ceja', 'Montura superior (ceja) 8,5 × 11,5 mm, oculta tras el visor', arc_band(107.9, 99.4, TB, 36), [0, 0, 6], [0, 0, 0], 11.5)
 # 3. Puente central: cámara, sensor de distancia y LED
 TP = math.degrees(math.asin(15 / 110))
-ext('puente', 'Puente central (cámara, sensor, LED)', arc_band(110.8, 101, TP, 8), [0, 0, -9], [0, 0, 0], 26.5, b=1.2, bs=3)
-box('hueco_cam', 'Alojamiento cámara 8,5 × 8,5 × 5', [9, 5.4, 9], [0, -3.6, 4.3], op='sub')
-cyl('ventana_cam', 'Ventana de la cámara Ø6,4', 3.2, 4, [0, -7.5, 4.3], rot=(90, 0, 0), op='sub')
-box('hueco_sensor', 'Alojamiento sensor de distancia 10 × 7 × 2', [10.4, 2.4, 7.4], [0, -5.1, -4.6], op='sub')
-cyl('ventana_sensor', 'Ventanas del sensor (emisor/receptor) Ø2,4', 1.2, 4, [2.5, -7.5, -4.6], rot=(90, 0, 0), op='sub', mir=MX)
-cyl('ventana_led', 'Ventana del LED Ø3', 1.5, 6, [9.5, -6.5, 10], rot=(90, 0, 0), op='sub')
-ext('canal', 'Canal del cable plano 1,2 × 4,5 por dentro de la ceja', arc_band(106.6, 105.4, TB, 36), [0, 0, 11], [0, 0, 0], 4.5, op='sub')
+ext('puente', 'Puente central tras el visor (cámara, sensor, LED)', arc_band(107.9, 99, TP, 8), [0, 0, -9], [0, 0, 0], 26.5, b=1.2, bs=3)
+box('hueco_cam', 'Alojamiento cámara 8,5 × 8,5 × 5', [9, 5.4, 9], [0, -0.9, 4.3], op='sub')
+cyl('ventana_cam', 'Ventana de la cámara Ø6,4 (atraviesa el visor)', 3.2, 6, [0, -5.5, 4.3], rot=(90, 0, 0), op='sub')
+box('hueco_sensor', 'Alojamiento sensor de distancia 10 × 7 × 2', [10.4, 2.4, 7.4], [0, -2.6, -4.6], op='sub')
+cyl('ventana_sensor', 'Ventanas del sensor (emisor/receptor) Ø2,4', 1.2, 6, [2.5, -5.5, -4.6], rot=(90, 0, 0), op='sub', mir=MX)
+cyl('ventana_led', 'Ventana del LED Ø2', 1.0, 6, [9.5, -5.5, 10], rot=(90, 0, 0), op='sub')
+ext('canal', 'Canal del cable plano 1,2 × 4,5 por dentro de la ceja', arc_band(104.4, 103.2, TB, 36), [0, 0, 11], [0, 0, 0], 4.5, op='sub')
 # 4. Plaquetas nasales
 box('plaqueta', 'Plaqueta nasal integrada', [3, 7, 16], [9.5, -1, -16], f=1.2, rot=(0, 18, 0), mir=MX)
 # 5. Bisagras: terminal del frontal con dos nudillos
@@ -83,8 +83,9 @@ cyl('rejilla', 'Rejilla del altavoz', 0.7, 2.4, [-67.9, 127, 6.2], rot=(0, 90, 0
 cyl('pasador', 'Agujero del pasador de bisagra Ø1,4', 0.75, 15, [72, 21, 10], op='sub', mir=MX, n=16)
 # 11. Componentes (referencia, ocultar antes de exportar el STL)
 G, K = '#2e7d4f', '#111111'
-box('ref_camara', 'Cámara 8,5 × 8,5 × 5 (referencia)', [8.5, 5, 8.5], [0, -3.6, 4.3], color=K)
-box('ref_sensor', 'Sensor de distancia 10 × 7 × 2 (referencia)', [10, 2, 7], [0, -5.1, -4.6], color='#6b2a6b')
+box('ref_camara', 'Cámara 8,5 × 8,5 × 5 (referencia)', [8.5, 5, 8.5], [0, -0.9, 4.3], color=K)
+cyl('ref_objetivo', 'Objetivo de la cámara (referencia, visible a través del visor)', 2.4, 1.6, [0, -4.0, 4.3], rot=(90, 0, 0), color='#2c3f63', fin='brillo')
+box('ref_sensor', 'Sensor de distancia 10 × 7 × 2 (referencia)', [10, 2, 7], [0, -2.6, -4.6], color='#6b2a6b')
 box('ref_xiao', 'XIAO ESP32-S3 21 × 17,8 × 9 (referencia)', [9, 21, 17.8], [-72, 71.5, 10], color=G)
 box('ref_bateria', 'Batería 30 × 20 × 6 (referencia)', [6, 30, 20], [72, 57, 10], color='#c9b037')
 cyl('ref_motor', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [-68.9, 42, 10], rot=(0, 90, 0), color='#8a8f96', mir=MX)
@@ -94,6 +95,8 @@ for o in objs:
 # motor izquierdo en otra posición (el espejo no sirve)
 objs[-2].pop('mir')
 cyl('ref_motor_i', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [70.2, 34, 10], rot=(0, 90, 0), color='#8a8f96')
+Z0 = 31   # apoya el visor en el plano z = 0
+for o in objs: o["pos"][2] = round(o["pos"][2] + Z0, 2)
 model = {"name": "gafas de asistencia para ciegos", "units": "mm", "objects": objs, "refs": []}
 json.dump(model, open(sys.argv[1], 'w'), ensure_ascii=False)
 print(len(objs))

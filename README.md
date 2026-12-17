@@ -60,7 +60,7 @@ Los croquis son `{"loops": [[[x,y],…], …]}` (un punto puede ser `[x,y,r]`: `
 
 Imágenes de calco a nivel de modelo: `"refs": [{"img": "<asset id>", "plane": "XZ", "w": 100, "pos": [0,0,50], "op": 0.6, "hidden": false}]` (`w` = ancho en mm, `pos` = centro).
 
-Opcionales en cualquier pieza: `"pat": {"t":"lin","n":3,"d":[20,0,0]}` o `{"t":"circ","n":6,"a":360,"ax":"z","c":[0,0,0]}`, y `"mir": {"x":true}` (espejo respecto al plano YZ).
+Opcionales en cualquier pieza: `"fin": "brillo"` o `"espejo"` (acabado; por defecto mate), y además `"pat": {"t":"lin","n":3,"d":[20,0,0]}` o `{"t":"circ","n":6,"a":360,"ax":"z","c":[0,0,0]}`, y `"mir": {"x":true}` (espejo respecto al plano YZ).
 
 `op`: `add` | `sub` | `int`. `rot` en grados (X, Y, Z). Cilindros, conos y hexágonos van a lo largo de Z.
 

@@ -268,6 +268,7 @@ import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {STLExporter} from 'three/addons/exporters/STLExporter.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 let CSG=null,MeshBVH=null;
 try{CSG=await import('three-bvh-csg');({MeshBVH}=await import('three-mesh-bvh'))}catch(e){console.warn('CSG no disponible',e)}
 
@@ -328,6 +329,11 @@ let model={name:'Modelo sin título',units:'mm',objects:[],refs:[]};
 let sel=null,before=null,undoS=[],redoS=[],lastBy='usuario';
 function cleanLoops(sk,minPts){const out=[];for(const l of Array.isArray(sk?.loops)?sk.loops.slice(0,30):[]){
  if(!Array.isArray(l))continue;const pts=l.slice(0,3000).map(p=>{const r=num(p?.[2],0,-1e4,1e4);return r?[num(p?.[0],0),num(p?.[1],0),r]:[num(p?.[0],0),num(p?.[1],0)]});if(pts.length>=minPts)out.push(pts)}return out}
+// Acabado de cada pieza: mate (por defecto), brillo o espejo (refleja el entorno).
+const FIN={mate:{n:'Mate',r:.55,m:.05},brillo:{n:'Brillo',r:.18,m:.1},espejo:{n:'Espejo',r:.04,m:1}};
+let envTex=null;
+function finMat(mat,fin){const F=FIN[fin]||FIN.mate;mat.roughness=F.r;mat.metalness=F.m;
+ if(fin&&fin!=='mate'){if(!envTex)try{envTex=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture}catch{}mat.envMap=envTex;mat.envMapIntensity=fin==='espejo'?1.2:.8}else mat.envMap=null;mat.needsUpdate=true}
 function clean(m){
  const out={name:String(m?.name??'Modelo sin título').slice(0,120),units:'mm',objects:[]};const seen=new Set();
  for(const o of Array.isArray(m?.objects)?m.objects.slice(0,400):[]){
@@ -345,6 +351,7 @@ function clean(m){
   if(T.path){const P=(Array.isArray(o.path)?o.path.slice(0,500):[]).map(q=>v3(q,0));x.path=P.length>=2?P:df.path}
   const pt=o.pat;if(pt&&(pt.t==='lin'||pt.t==='circ'))x.pat={t:pt.t,n:Math.round(num(pt.n,2,1,200)),d:v3(pt.d,0),ax:['x','y','z'].includes(pt.ax)?pt.ax:'z',a:num(pt.a,360,1,360),c:v3(pt.c,0)};
   if(o.mir&&(o.mir.x||o.mir.y||o.mir.z))x.mir={x:!!o.mir.x,y:!!o.mir.y,z:!!o.mir.z};
+  if(FIN[o.fin]&&o.fin!=='mate')x.fin=o.fin;
   out.objects.push(x);
  }
  out.refs=(Array.isArray(m?.refs)?m.refs.slice(0,12):[]).filter(r=>IMGID.test(String(r?.img))).map(r=>({id:String(r.id??'').replace(/[^\w-]/g,'').slice(0,40)||uid(),img:String(r.img),
@@ -491,7 +498,8 @@ function syncMesh(o){
  if(m.userData.key!==key){let g;try{g=makeGeom(o)}catch(e){console.warn('geometría',o.name,e);g=finish(new THREE.BoxGeometry(1,1,1))}setGeom(m,g);m.userData.key=key}
  m.userData.id=o.id;m.position.fromArray(o.pos);m.rotation.set(...o.rot.map(D2R));m.scale.set(1,1,1);m.updateMatrixWorld();
  const ghost=o.op!=='add';m.material.color.set(ghost?(o.op==='sub'?0xc1121f:0x0b4f8a):o.color);
- m.material.transparent=ghost;m.material.opacity=ghost?.16:1;m.material.depthWrite=!ghost;m.userData.solid.color.set(o.color)}
+ m.material.transparent=ghost;m.material.opacity=ghost?.16:1;m.material.depthWrite=!ghost;m.userData.solid.color.set(o.color);
+ if(m.userData.fin!==(o.fin||'mate')){m.userData.fin=o.fin||'mate';finMat(m.userData.solid,o.fin);finMat(m.material,o.fin)}}
 function setGeom(m,g){m.geometry?.dispose();m.geometry=g;m.userData.edges.geometry.dispose();m.userData.edges.geometry=new THREE.EdgesGeometry(g,25)}
 function rebuild(){const ids=new Set(model.objects.map(o=>o.id));
  for(const[id,m]of meshes)if(!ids.has(id)){if(tc.object===m)tc.detach();parts.remove(m);m.geometry.dispose();meshes.delete(id)}
@@ -661,6 +669,7 @@ function props(){
  const pt=o.pat||{t:'none'};
  el.innerHTML=`<h2>Propiedades · ${T.n}</h2>
   <div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><label class="f">Nombre<input data-k="name" value="${esc(o.name)}"></label><label class="f">Color<input type="color" data-k="color" value="${esc(o.color)}"></label></div>
+  <div class="ttl">Acabado</div><div class="seg" id="finseg">${Object.entries(FIN).map(([k,v])=>`<button data-fin="${k}" class="${(o.fin||'mate')===k?'on':''}">${v.n}</button>`).join('')}</div>
   <div class="ttl">Operación</div><div class="seg" id="opseg">${Object.entries(OPS).map(([k,v])=>`<button data-op="${k}" class="${o.op===k?'on':''}">${v}</button>`).join('')}</div>
   <div class="ttl">Forma</div>${T.sk?`<div class="row" style="margin:0"><button class="btn" data-sk="sk">Editar ${T.sk2?'perfil inferior':'croquis'}</button>${T.sk2?'<button class="btn" data-sk="sk2">Editar perfil superior</button>':''}</div>`
    :`<div class="row" style="margin:0"><button class="btn" data-conv="1" title="Convierte el sólido básico en una operación con croquis que puedes dibujar a mano">Editar croquis</button></div><p class="help" style="margin:4px 0 0">Es un sólido básico: al editar su croquis se convierte en ${['cone','sphere','torus'].includes(o.type)?'una revolución':'una extrusión'} con la misma forma.</p>`}
@@ -690,6 +699,7 @@ $('#props').addEventListener('input',e=>{const k=e.target.dataset.k,o=findO(sel)
  if(k==='name'&&$('#tree li.sel .nm'))$('#tree li.sel .nm').textContent=o.name});
 $('#props').addEventListener('change',e=>{if(e.target.dataset.k&&e.target.type!=='checkbox')commit()});
 $('#props').addEventListener('click',e=>{const o=findO(sel);if(!o)return;const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.fin){begin();if(t.dataset.fin==='mate')delete o.fin;else o.fin=t.dataset.fin;syncMesh(o);rebuildResult();commit();$('#props').dataset.for='';props();return}
  if(t.dataset.op){begin();o.op=t.dataset.op;syncMesh(o);rebuildResult();commit();$('#props').dataset.for='';props()}
  if(t.dataset.sk)openSketch(o.id,t.dataset.sk);
  if(t.dataset.conv)editSketch(o);
