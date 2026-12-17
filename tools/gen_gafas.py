@@ -148,13 +148,13 @@ def module(side, s, y0, L, h, x_in, x_out, bosses, xiao=False):
         cyl(f'agujero_{side}{j}', 'Agujero M2 (rosca en plástico Ø1,6)', 0.8, 7, [s * (x_out - 3), by, 10], rot=(0, 90, 0), op='sub')
     ext(f'tapa_{side}', 'Tapa exterior atornillada (mismo perfil, enrasada)', loop(C), [s * (x_out - .55), 0, 0], YZ, 1.5, sym=1, b=.6, bs=3, color='#232427')
     for j, by in enumerate(bosses):
-        cyl(f'tornillo_{side}{j}', 'Tornillo M2 de cabeza plana', 1.9, .5, [s * (x_out + .45), by, 10], rot=(0, 90, 0), color='#55585d')
+        cyl(f'tornillo_{side}{j}', 'Tornillo M2 de cabeza plana (aluminio anodizado naranja)', 1.9, .5, [s * (x_out + .45), by, 10], rot=(0, 90, 0), color='#e8641c')
     return P
 YR0, YL0 = HY + 3.2, HY + 3.2
 module('d', -1, YR0, 61, 22.5, 66, 78, [YR0 + 6, YR0 + 31])
 module('i', +1, YL0, 51, 23.5, 66, 75.6, [YL0 + 5.5, YL0 + 46])
 box('usb', 'Hueco USB-C 9,4 × 3,6 en la cola del módulo derecho', [3.6, 6, 9.4], [-72.6, YR0 + 60, 10], op='sub', f=1.2)
-ext('boton', 'Botón en relieve (tapa derecha), cúpula', ellipse_loop(YR0 + 18.5, 10, 3.6, 3.6), [-78.4, 0, 0], YZ, 1.6, sym=1, b=.7, bs=4, color='#2a2b2e')
+ext('boton', 'Botón en relieve (tapa derecha), cúpula naranja', ellipse_loop(YR0 + 18.5, 10, 3.6, 3.6), [-78.4, 0, 0], YZ, 1.6, sym=1, b=.7, bs=4, color='#ff6a13')
 cyl('motor_pad_d', 'Apoyo del motor de vibración contra la sien (derecha)', 5, 1.2, [-65.4, YR0 + 17, 10], rot=(0, 90, 0))
 cyl('motor_pad_i', 'Apoyo del motor de vibración contra la sien (izquierda)', 5, 1.2, [65.4, YL0 + 17, 10], rot=(0, 90, 0))
 

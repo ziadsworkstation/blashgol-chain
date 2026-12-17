@@ -44,12 +44,15 @@ M = {
     'tapa': mat('tapa_blanco_satinado', srgb('#eeece8'), rough=.4, bump=(9000, .05)) if BLANCO else
             mat('tapa_negro_satinado', srgb('#202124'), rough=.42, bump=(9000, .06)),
     'acero': mat('tornillo_acero', srgb('#9a9ea4'), rough=.22, metal=1.),
-    'boton': mat('boton_goma', srgb('#d6d4cf' if BLANCO else '#26272a'), rough=.75),
+    'boton': mat('boton_goma_naranja', srgb('#ff6a13'), rough=.62),
+    'tornillo': mat('tornillo_anodizado_naranja', srgb('#e8641c'), rough=.3, metal=1.),
     'objetivo': mat('objetivo_camara', srgb('#101a2e'), rough=.02, coat=1., coat_rough=.0, metal=.3),
     'interno': mat('componente', srgb('#2a2c2f'), rough=.6),
 }
 def classify(c):
     r, g, b, rough, metal = (c + [.55, .05])[:5]
+    if r > .9 and g < .3: return 'boton'
+    if .6 < r <= .9 and g < .3: return 'tornillo'
     if metal > .5 or (max(r, g, b) < .006 and rough > .3 and r < .005): return 'visor'
     if b > 2 * r and b > .1: return 'objetivo'
     if abs(r - .011) < .003: return 'pa12'
