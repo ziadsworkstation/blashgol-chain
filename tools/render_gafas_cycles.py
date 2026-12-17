@@ -71,6 +71,7 @@ bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts,
 for p in me.polygons: p.use_smooth = True
 me.set_sharp_from_angle(angle=math.radians(32))
 ob = bpy.data.objects.new('gafas', me); col.objects.link(ob)
+wn = ob.modifiers.new('normales', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; wn.weight = 100   # evita estrías en caras largas de la CSG
 
 # ---------- estudio: fondo curvo (ciclorama) gris cálido
 cyc_m = mat('fondo', srgb('#34322f'), rough=.8)
