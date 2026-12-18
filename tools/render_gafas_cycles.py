@@ -35,8 +35,25 @@ def mat(name, color, rough=.5, metal=0., coat=0., coat_rough=.1, ior=1.5, bump=N
         nt.links.new(n.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], b.inputs['Normal'])
     return m
 
-# ---------- materiales (MONTURA=blanco → montura blanca mate)
+def iris(name, color, rough, metal=1., coat=0., t_lo=260, t_hi=620, scale=2.2):
+    """Acabado cromático tipo lente polarizada con espejo: película delgada (iridiscencia) de espesor variable."""
+    m = mat(name, color, rough=rough, metal=metal, coat=coat, coat_rough=.02)
+    nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = scale; nz.inputs['Detail'].default_value = 1.5
+    nt.links.new(tc.outputs['Object'], nz.inputs['Vector'])
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Object'], sep.inputs['Vector'])
+    mx = nt.nodes.new('ShaderNodeMath'); mx.operation = 'MULTIPLY_ADD'; mx.inputs[1].default_value = 6.   # degradado vertical (z en m)
+    nt.links.new(sep.outputs['Z'], mx.inputs[0]); nt.links.new(nz.outputs['Fac'], mx.inputs[2])
+    mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = .3; mr.inputs['From Max'].default_value = 1.
+    mr.inputs['To Min'].default_value = t_lo; mr.inputs['To Max'].default_value = t_hi
+    nt.links.new(mx.outputs[0], mr.inputs['Value']); nt.links.new(mr.outputs['Result'], b.inputs['Thin Film Thickness'])
+    b.inputs['Thin Film IOR'].default_value = 2.0
+    return m
+
+# ---------- materiales (MONTURA=blanco → montura blanca mate; MONTURA=cromo → visor y montura cromáticos)
 BLANCO = os.environ.get('MONTURA') == 'blanco'
+CROMO = os.environ.get('MONTURA') == 'cromo'
 M = {
     'visor': mat('visor_espejo_negro', (.035, .036, .04), rough=.025, metal=1., coat=1., coat_rough=.02),
     'pa12': mat('pa12_blanco_mate', srgb('#e4e2dd'), rough=.6, bump=(9000, .1)) if BLANCO else
@@ -44,15 +61,16 @@ M = {
     'tapa': mat('tapa_blanco_satinado', srgb('#eeece8'), rough=.4, bump=(9000, .05)) if BLANCO else
             mat('tapa_negro_satinado', srgb('#202124'), rough=.42, bump=(9000, .06)),
     'acero': mat('tornillo_acero', srgb('#9a9ea4'), rough=.22, metal=1.),
-    'boton': mat('boton_goma_naranja', srgb('#ff6a13'), rough=.62),
-    'tornillo': mat('tornillo_anodizado_naranja', srgb('#e8641c'), rough=.3, metal=1.),
+    'boton': mat('boton_goma', srgb('#d6d4cf' if BLANCO else '#26272a'), rough=.75),
+    **({'visor': iris('visor_polarizado_cromatico', (.06, .06, .07), .03, coat=1.),
+        'pa12': iris('montura_cromatica', (.62, .62, .64), .14, scale=1.6),
+        'tapa': iris('tapa_cromatica', (.66, .66, .68), .2, scale=1.6),
+        'boton': iris('boton_cromatico', (.5, .5, .52), .3)} if CROMO else {}),
     'objetivo': mat('objetivo_camara', srgb('#101a2e'), rough=.02, coat=1., coat_rough=.0, metal=.3),
     'interno': mat('componente', srgb('#2a2c2f'), rough=.6),
 }
 def classify(c):
     r, g, b, rough, metal = (c + [.55, .05])[:5]
-    if r > .9 and g < .3: return 'boton'
-    if .6 < r <= .9 and g < .3: return 'tornillo'
     if metal > .5 or (max(r, g, b) < .006 and rough > .3 and r < .005): return 'visor'
     if b > 2 * r and b > .1: return 'objetivo'
     if abs(r - .011) < .003: return 'pa12'
@@ -142,5 +160,5 @@ for name, pos, tgt, lens, fs in SHOTS:
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
     camd.lens = lens; camd.sensor_width = 36; camd.clip_start = .005
     camd.dof.use_dof = fs > 0; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
-    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_') + ('sf_' if SIN_FONDO else '') + name + '.png')
+    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_cromo_' if CROMO else 'gafas_') + ('sf_' if SIN_FONDO else '') + name + '.png')
     bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
