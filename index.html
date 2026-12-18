@@ -348,6 +348,7 @@ function clean(m){
   const df=DEF[t]?.()||{};
   if(T.sk){const L=cleanLoops(o.sk,T.open?2:3);x.sk={loops:L.length?(T.holes?L:L.slice(0,1)):df.sk.loops}}
   if(T.sk2){const L=cleanLoops(o.sk2,3);x.sk2={loops:L.length?L.slice(0,1):df.sk2.loops}}
+  if(t==='loft'&&Array.isArray(o.secs)){const S=o.secs.slice(0,200).map(q=>({z:num(q?.z,0),loop:cleanLoops({loops:[q?.loop]},3)[0]})).filter(q=>q.loop).sort((a,b)=>a.z-b.z);if(S.length>=2){x.secs=S;x.p.h=Math.max(.01,S[S.length-1].z-S[0].z)}}
   if(T.path){const P=(Array.isArray(o.path)?o.path.slice(0,500):[]).map(q=>v3(q,0));x.path=P.length>=2?P:df.path}
   const pt=o.pat;if(pt&&(pt.t==='lin'||pt.t==='circ'))x.pat={t:pt.t,n:Math.round(num(pt.n,2,1,200)),d:v3(pt.d,0),ax:['x','y','z'].includes(pt.ax)?pt.ax:'z',a:num(pt.a,360,1,360),c:v3(pt.c,0)};
   if(o.mir&&(o.mir.x||o.mir.y||o.mir.z))x.mir={x:!!o.mir.x,y:!!o.mir.y,z:!!o.mir.z};
@@ -433,6 +434,20 @@ function loftGeom(l1,l2,h,N){
  for(const[i,j,k]of capTris(a))pushTri(pos,[...a[i],0],[...a[j],0],[...a[k],0],[0,0,-1]);
  for(const[i,j,k]of capTris(b))pushTri(pos,[...b[i],h],[...b[j],h],[...b[k],h],[0,0,1]);
  return fromTris(pos)}
+// Recubrimiento por varias secciones (secs: [{z, loop}]): una sola malla cerrada, sin caras coincidentes entre tramos.
+function loftMulti(secs,N){
+ const S=[];for(const s of secs){let a=resample(s.loop,N);
+  if(S.length){const p=S[S.length-1].a;let best=0,bd=Infinity;
+   for(let k=0;k<N;k++){let d=0;for(let i=0;i<N;i++){const q=a[(i+k)%N];d+=(p[i][0]-q[0])**2+(p[i][1]-q[1])**2}if(d<bd){bd=d;best=k}}
+   a=a.map((_,i)=>a[(i+best)%N])}
+  S.push({z:s.z,a})}
+ const pos=[];
+ for(let k=0;k<S.length-1;k++){const A=S[k],B=S[k+1];
+  for(let i=0;i<N;i++){const j=(i+1)%N,a0=[...A.a[i],A.z],a1=[...A.a[j],A.z],b0=[...B.a[i],B.z],b1=[...B.a[j],B.z];pushTri(pos,a0,a1,b1);pushTri(pos,a0,b1,b0)}}
+ const F=S[0],L=S[S.length-1];
+ for(const[i,j,k]of capTris(F.a))pushTri(pos,[...F.a[i],F.z],[...F.a[j],F.z],[...F.a[k],F.z],[0,0,-1]);
+ for(const[i,j,k]of capTris(L.a))pushTri(pos,[...L.a[i],L.z],[...L.a[j],L.z],[...L.a[k],L.z],[0,0,1]);
+ return fromTris(pos)}
 function extrudeLoops(L,d,b=0,bs=1){
  b=Math.max(0,Math.min(b,d/2-.01));
  const g=new THREE.ExtrudeGeometry(shapeFrom(L),{depth:Math.max(d-2*b,.01),bevelEnabled:b>0,bevelThickness:b,bevelSize:b,bevelOffset:-b,bevelSegments:Math.max(1,bs),curveSegments:12,steps:1});
@@ -479,7 +494,7 @@ function makeGeom(o){
    if(p.t>0){const h=p.open?p.d-p.t+1:p.d-2*p.t;if(h>0){const IL=[offsetLoop(L[0],p.t),...L.slice(1).map(l=>offsetLoop(l,-p.t))];const ig=extrudeLoops(IL,h);ig.translate(0,0,p.t);g=shell(g,ig)}}
    if(p.sym)g.translate(0,0,-p.d/2);break}
   case 'revolve':return revolveGeom(o.sk.loops[0],p.a,p.n);
-  case 'loft':return loftGeom(o.sk.loops[0],o.sk2.loops[0],M(p.h),Math.max(8,p.n));
+  case 'loft':if(o.secs)return loftMulti(o.secs.map(q=>({z:q.z,loop:expandLoop(q.loop)})),Math.max(8,p.n));return loftGeom(o.sk.loops[0],o.sk2.loops[0],M(p.h),Math.max(8,p.n));
   case 'sweep':{const pts=o.path.map(q=>new THREE.Vector3(...q));
    let curve;if(p.smooth&&pts.length>2)curve=new THREE.CatmullRomCurve3(pts,false,'centripetal');
    else{curve=new THREE.CurvePath();for(let i=0;i<pts.length-1;i++)curve.add(new THREE.LineCurve3(pts[i],pts[i+1]))}
@@ -490,7 +505,7 @@ function makeGeom(o){
 
 // ---------- scene sync ----------
 function syncMesh(o){
- let m=meshes.get(o.id);const key=o.type+JSON.stringify([o.p,o.sk,o.sk2,o.path]);
+ let m=meshes.get(o.id);const key=o.type+JSON.stringify([o.p,o.sk,o.sk2,o.path,o.secs]);
  if(!m){m=new THREE.Mesh(undefined,new THREE.MeshStandardMaterial({roughness:.55,metalness:.05,side:THREE.DoubleSide}));
   m.userData.solid=new THREE.MeshStandardMaterial({roughness:.55,metalness:.05,side:THREE.DoubleSide});
   m.userData.edges=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:TC.edge,transparent:true,opacity:.55}));
@@ -573,7 +588,7 @@ tc.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(e.value){be
   else if(o.type==='torus'){P.R*=k;P.r*=k}else if(o.type==='cone'){P.r1*=k;P.r2*=k;P.h*=s.z}
   else if(['cylinder','hex'].includes(o.type)){P.r*=k;P.h*=s.z}
   else if(o.sk){const sc=L=>L.map(l=>l.map(([x,y,...r])=>[r3(x*s.x),r3(y*s.y),...r]));o.sk.loops=sc(o.sk.loops);if(o.sk2)o.sk2.loops=sc(o.sk2.loops);
-   if(o.type==='extrude')P.d*=s.z;if(o.type==='loft')P.h*=s.z;if(o.path)o.path=o.path.map(q=>[r3(q[0]*s.x),r3(q[1]*s.y),r3(q[2]*s.z)])}
+   if(o.type==='extrude')P.d*=s.z;if(o.type==='loft')P.h*=s.z;if(o.secs)o.secs=o.secs.map(q=>({z:r3(q.z*s.z),loop:sc([q.loop])[0]}));if(o.path)o.path=o.path.map(q=>[r3(q[0]*s.x),r3(q[1]*s.y),r3(q[2]*s.z)])}
   for(const k in P)if(!['n','bs','steps','open','sym','smooth','flip','a'].includes(k))P[k]=r3(P[k])}
  readMesh(o,m);syncMesh(o);rebuildResult();commit()});
 function readMesh(o,m){o.pos=m.position.toArray().map(r3);o.rot=[m.rotation.x,m.rotation.y,m.rotation.z].map(v=>r3(THREE.MathUtils.radToDeg(v)))}
@@ -1123,7 +1138,7 @@ Formato de pieza: {id, name, type, op:"add"|"sub"|"int", p:{...}, pos:[x,y,z], r
 Tipos y p: box{x,y,z,f redondeo,t vaciado,open} (pos = centro) · cylinder{r,h,n,t,open} (eje Z, pos = centro) · hex{r,h} · cone{r1,r2,h,n} · sphere{r} · torus{R,r} ·
 extrude{d,b chaflán,bs segmentos,t,open,sym} con sk:{loops:[[[x,y],...], agujeros...]} en el plano XY local; extruye hacia +Z local desde pos; rot [90,0,0] = plano XZ, [90,90,0] = plano YZ ·
 revolve{a ángulo,n} con sk.loops[0] = perfil [radio, altura], gira alrededor del eje Z local · sweep{steps,smooth} con sk (perfil) y path:[[x,y,z],...] ·
-loft{h,n} con sk (perfil inferior) y sk2 (superior) · rib{t espesor,d distancia máx,flip} con sk.loops[0] = línea abierta en el plano del croquis; rellena hacia el lado izquierdo de la línea (flip invierte) hasta el material anterior.
+loft{h,n} con sk (perfil inferior) y sk2 (superior); opcional secs:[{z,loop}] para recubrir por varias secciones en una sola pieza · rib{t espesor,d distancia máx,flip} con sk.loops[0] = línea abierta en el plano del croquis; rellena hacia el lado izquierdo de la línea (flip invierte) hasta el material anterior.
 Cada punto de un croquis puede ser [x,y,r]: r>0 redondea esa esquina con radio r, r<0 la achaflana con distancia |r| (paramétrico).
 Patrón: pat:{t:"lin",n,d:[dx,dy,dz]} o {t:"circ",n,a:360,ax:"z",c:[x,y,z]}. Espejo: mir:{x:true} refleja respecto al plano YZ del origen.`;
 const aiTools=[

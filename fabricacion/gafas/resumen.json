@@ -1,0 +1,68 @@
+{
+ "piezas": [
+  {
+   "archivo": "montura.stl",
+   "volumen_cm3": 20.65,
+   "estanco": true,
+   "medidas_mm": [
+    149.7,
+    52.9,
+    30.4
+   ]
+  },
+  {
+   "archivo": "visor.stl",
+   "volumen_cm3": 16.36,
+   "estanco": true,
+   "medidas_mm": [
+    153.9,
+    52.0,
+    51.8
+   ]
+  },
+  {
+   "archivo": "patilla_derecha.stl",
+   "volumen_cm3": 14.34,
+   "estanco": true,
+   "medidas_mm": [
+    16.8,
+    115.0,
+    44.7
+   ]
+  },
+  {
+   "archivo": "patilla_izquierda.stl",
+   "volumen_cm3": 15.0,
+   "estanco": true,
+   "medidas_mm": [
+    16.1,
+    115.0,
+    44.7
+   ]
+  },
+  {
+   "archivo": "tapas.stl",
+   "volumen_cm3": 1.97,
+   "estanco": true,
+   "medidas_mm": [
+    131.0,
+    56.5,
+    23.2
+   ]
+  },
+  {
+   "archivo": "molde_visor.stl",
+   "volumen_cm3": 145.7,
+   "estanco": true,
+   "medidas_mm": [
+    151.6,
+    66.0,
+    59.8
+   ]
+  }
+ ],
+ "visor_plano": {
+  "ancho_mm": 198.6,
+  "alto_mm": 51.8
+ }
+}
