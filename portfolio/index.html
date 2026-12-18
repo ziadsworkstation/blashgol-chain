@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 
 <title>Portfolio Ziad Addami</title>
-<meta name="claude:search" content="Portfolio personal de un diseñador de producto en Barcelona. Muestra proyectos con fotos, ficha técnica y un visor 3D donde se gira el objeto, se abre en despiece y se ve el nombre de cada pieza. Estética minimalista en blanco sobre marco negro.">
+<meta name="claude:search" content="Portfolio personal de un diseñador de producto en Barcelona. Muestra proyectos con fotos, ficha técnica y un visor 3D donde se gira el objeto y se ve el nombre de cada pieza. Estética minimalista en blanco sobre marco negro.">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
 <meta name="description" content="Ziad Addami Ech Chaouy. Diseño de producto y música. Barcelona.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23141414'/%3E%3Crect x='5' y='5' width='22' height='22' fill='%23fff'/%3E%3C/svg%3E">
@@ -70,14 +70,8 @@ footer .big{font-size:clamp(18px,1.7vw,24px);letter-spacing:-.02em;line-height:1
 #vtip.izq{transform:translate(calc(-100% - 14px),-50%)}
 #vctl{position:absolute;left:12px;right:12px;bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
 #vctl label{display:flex;align-items:center;gap:10px}
-#vexp{width:min(200px,40vw);-webkit-appearance:none;appearance:none;background:none;height:24px;cursor:pointer}
-#vexp::-webkit-slider-runnable-track{height:1px;background:#111}
-#vexp::-moz-range-track{height:1px;background:#111}
-#vexp::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#111;margin-top:-5.5px}
-#vexp::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#111}
-#vexp:focus-visible{outline:1px solid #111;outline-offset:4px}
 #vctl .fin{display:flex;gap:12px;align-items:center}
-#vctl:not([data-model="gafas"]) .fin{display:none}
+#vctl:not([data-model="gafas"]){display:none}
 #vctl button{font:inherit;color:#888;background:none;border:0;padding:6px 0;cursor:pointer}
 #vctl button[aria-pressed="true"]{color:#111;text-decoration:underline;text-underline-offset:2px}
 .thumbs .t3d{font:inherit;font-size:11px;color:#111;display:grid;place-items:center}
@@ -131,10 +125,9 @@ footer .big{font-size:clamp(18px,1.7vw,24px);letter-spacing:-.02em;line-height:1
   <div class="shot">
     <figure id="fig"><img id="shot" alt="Retrato de Ziad Addami">
       <div id="v3d" hidden><canvas id="vcan" aria-label="Modelo 3D interactivo"></canvas>
-        <div id="vhint">Arrastra para girar · rueda para acercar · pasa por encima para ver cada pieza</div>
+        <div id="vhint">Arrastra para girar · pasa por encima para ver cada pieza</div>
         <div id="vtip" hidden></div><div id="vload" hidden></div>
-        <div id="vctl"><label>Despiece <input id="vexp" type="range" min="0" max="100" value="0"></label>
-          <span class="fin">Montura <button data-fin="negro" aria-pressed="true">Negra</button><button data-fin="blanco" aria-pressed="false">Blanca</button><button data-fin="cromo" aria-pressed="false">Cromo</button></span></div>
+        <div id="vctl"><span class="fin">Montura <button data-fin="negro" aria-pressed="true">Negra</button><button data-fin="blanco" aria-pressed="false">Blanca</button><button data-fin="cromo" aria-pressed="false">Cromo</button></span></div>
       </div></figure>
     <figcaption id="cap" aria-live="polite"><span></span><span></span></figcaption>
   </div>
@@ -170,7 +163,7 @@ const PROJECTS = [
     ],
     model: 'incienso',
     imgs: [
-      ['3d', 'Modelo 3D: gíralo, acércalo y abre el despiece'],
+      ['3d', 'Modelo 3D: arrástralo para girarlo'],
       ['incienso-medio', 'El soporte en la pared con una varilla encendida y el paquete dentro'],
       ['incienso-contexto', 'Colgado en la estantería del salón'],
       ['incienso-varilla', 'La varilla apoyada en la pestaña de la bandeja'],
@@ -193,7 +186,7 @@ const PROJECTS = [
     ],
     model: 'gafas',
     imgs: [
-      ['3d', 'Modelo 3D: gíralo, ábrelo en despiece y cambia el acabado de la montura'],
+      ['3d', 'Modelo 3D: gíralo y cambia el acabado de la montura'],
       ['gafas-calle', 'Por la calle, con la montura blanca y el bastón'],
       ['gafas-tres-cuartos', 'Vista de tres cuartos: visor espejo y patillas continuas'],
       ['gafas-retrato', 'Puestas: el visor envuelve la cara hasta las sienes'],
@@ -275,7 +268,7 @@ addEventListener('keydown', e => {
 });
 
 // ---------- visor 3D (three.js, se carga solo al abrir la primera vista 3D)
-const view = $('v3d'), vload = $('vload'), tip = $('vtip'), ctl = $('vctl'), xp = $('vexp');
+const view = $('v3d'), vload = $('vload'), tip = $('vtip'), ctl = $('vctl');
 let V = null, want = null;
 function v3dShow(key) {
   want = key; view.hidden = false; shot.hidden = true;
@@ -291,14 +284,16 @@ async function initViewer() {
   const man = await (await fetch('geo/manifest.json')).json();
   const canvas = $('vcan');
   const R = new THREE.WebGLRenderer({ canvas, antialias: true });
-  R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.toneMapping = THREE.NeutralToneMapping;
+  R.setPixelRatio(Math.min(devicePixelRatio, 1.5)); R.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#ececec');
   scene.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), .04).texture;
   const sun = new THREE.DirectionalLight('#fff', 1.2); sun.position.set(-2, 4, 3); scene.add(sun);
   const cam = new THREE.PerspectiveCamera(28, 1, 1, 6000);
   const oc = new OrbitControls(cam, canvas);
-  Object.assign(oc, { enableDamping: true, enablePan: false, autoRotate: true, autoRotateSpeed: .9 });
-  oc.addEventListener('start', () => { oc.autoRotate = false; });
+  Object.assign(oc, { enableDamping: true, dampingFactor: .12, enablePan: false, enableZoom: false, rotateSpeed: .8 });
+  let raf = 0, on = false;
+  const req = () => { if (on && !raf) raf = requestAnimationFrame(() => { raf = 0; if (oc.update()) req(); R.render(scene, cam); }); };
+  oc.addEventListener('change', req);
   const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
   const P = (o) => new THREE.MeshPhysicalMaterial(o);
   const IRI = { iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [260, 620] };
@@ -314,11 +309,11 @@ async function initViewer() {
     negro: { color: '#1f2124', roughness: .58, clearcoat: .12 }, acero: { color: '#c9ccd0', metalness: 1, roughness: .28 },
     varilla: { color: '#6b3a22', roughness: .8 }, brasa: { color: '#ff6a2a', emissive: '#ff4a10', emissiveIntensity: 2 }, paquete: { color: '#d8582b', roughness: .5, clearcoat: .3 },
   };
-  const models = {}; let cur = null, raf = 0, fin = 'negro';
+  const models = {}; let cur = null, fin = 'negro';
   function matFor(k) { return P(FIN[fin][k] || FIX[k] || FIX.camara); }
   function setFin(f) {
     fin = f; if (!models.gafas) return;
-    models.gafas.meshes.forEach(m => { if (FIN.negro[m.userData.mat]) { m.material.dispose(); m.material = matFor(m.userData.mat); } });
+    models.gafas.meshes.forEach(m => { if (FIN.negro[m.userData.mat]) { m.material.dispose(); m.material = matFor(m.userData.mat); } }); req();
     [...ctl.querySelectorAll('[data-fin]')].forEach(b => b.setAttribute('aria-pressed', b.dataset.fin === f));
   }
   async function getModel(key) {
@@ -338,9 +333,8 @@ async function initViewer() {
       const mesh = new THREE.Mesh(geo, matFor(m.mat)); mesh.userData = { label: m.label, mat: m.mat };
       parts[m.part].add(mesh); meshes.push(mesh);
     }
-    const box = new THREE.Box3().setFromObject(g); d.parts.forEach((p, i) => parts[i].position.fromArray(p.off));
-    const boxE = new THREE.Box3().setFromObject(g); parts.forEach(p => p.position.set(0, 0, 0));
-    return (models[key] = { g, parts, meshes, d, box, boxE });
+    const box = new THREE.Box3().setFromObject(g);
+    return (models[key] = { g, meshes, d, box });
   }
   // normales suavizadas por ángulo y ponderadas por área (evita rayas en caras con triángulos muy finos)
   function creased(p, ang) {
@@ -358,20 +352,13 @@ async function initViewer() {
     }
     return out;
   }
-  function explode(t) {
-    if (!cur) return; cur.parts.forEach((p, i) => p.position.fromArray(cur.d.parts[i].off).multiplyScalar(t));
-  }
   function frame(m) {
-    const b = m.boxE.clone().union(m.box), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()).length();
-    const vf = cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * cam.aspect), k = 1 / Math.sin(Math.min(vf, hf)) / 2;
-    const ctr = new THREE.Vector3(c.x, c.z, -c.y), dist = m.box.getSize(new THREE.Vector3()).length() * k * .95;
-    m.dA = dist; m.dE = s * k * .95;
-    oc.target.copy(ctr); cam.position.copy(ctr).add(new THREE.Vector3(...m.d.view).normalize().multiplyScalar(dist));
-    oc.minDistance = dist * .35; oc.maxDistance = m.dE * 1.6; oc.autoRotate = true; oc.update();
+    const c = m.box.getCenter(new THREE.Vector3()), r = m.box.getSize(new THREE.Vector3()).length() / 2;
+    const vf = cam.fov * Math.PI / 360, hf = Math.atan(Math.tan(vf) * cam.aspect), dist = r / Math.sin(Math.min(vf, hf)) * 1.02;
+    oc.target.set(c.x, c.z, -c.y); cam.position.copy(oc.target).add(new THREE.Vector3(...m.d.view).normalize().multiplyScalar(dist)); oc.update();
   }
-  function size() { const r = view.getBoundingClientRect(); if (!r.width) return; R.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
+  function size() { const r = view.getBoundingClientRect(); if (!r.width) return; R.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); cur && frame(cur); req(); }
   const ro = new ResizeObserver(size); ro.observe(view);
-  const loop = () => { oc.update(); R.render(scene, cam); raf = requestAnimationFrame(loop); };
   // piezas: nombre al pasar el cursor o al tocar
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let hov = null, down = null;
   function pick(e) {
@@ -380,15 +367,11 @@ async function initViewer() {
     if (hov !== m) { hov && hov.material.emissive.set(hov.userData.mat === 'brasa' ? '#ff4a10' : '#000'); hov = m; m && m.userData.mat !== 'brasa' && m.material.emissive.set('#3a3a3a'); }
     tip.hidden = !m; if (m) { tip.textContent = m.userData.label; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.classList.toggle('izq', e.clientX - r.left > r.width * .6); }
   }
-  canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) pick(e); });
+  let pe = null;
+  canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons) return; if (!pe) requestAnimationFrame(() => { pick(pe); pe = null; req(); }); pe = e; });
   canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
-  canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) pick(e); down = null; });
-  xp.addEventListener('input', () => {
-    const t = xp.value / 100, prev = cur.t || 0; explode(t); cur.t = t;
-    const want = cur.dA + (cur.dE - cur.dA) * t, was = cur.dA + (cur.dE - cur.dA) * prev, d = cam.position.distanceTo(oc.target);
-    cam.position.sub(oc.target).multiplyScalar(want / was).add(oc.target); oc.update();
-  });
+  canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { pick(e); req(); } down = null; });
   ctl.addEventListener('click', e => { const b = e.target.closest('[data-fin]'); if (b) setFin(b.dataset.fin); });
   let shownKey = null;
   return {
@@ -396,11 +379,11 @@ async function initViewer() {
       ctl.dataset.model = key;
       if (shownKey !== key) {
         vload.hidden = false; const m = await getModel(key); if (want !== key) return;
-        if (cur) root.remove(cur.g); cur = m; root.add(m.g); shownKey = key; xp.value = 0; explode(0); m.t = 0; size(); frame(m); tip.hidden = true;
+        if (cur) root.remove(cur.g); cur = m; root.add(m.g); shownKey = key; tip.hidden = true;
       }
-      vload.hidden = true; size(); cancelAnimationFrame(raf); loop();
+      vload.hidden = true; on = true; size();
     },
-    stop() { cancelAnimationFrame(raf); tip.hidden = true; },
+    stop() { on = false; cancelAnimationFrame(raf); raf = 0; tip.hidden = true; },
   };
 }
 
