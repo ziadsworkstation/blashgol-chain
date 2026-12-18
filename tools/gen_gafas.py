@@ -94,18 +94,57 @@ XY, XZ, YZ = (0, 0, 0), (90, 0, 0), (90, 90, 0)     # YZ: u → y, v → z, extr
 
 TV = t_at_x(73)          # el visor acaba en x = ±73 (146 mm de ancho)
 TE = 78.0                # el terminal sigue la elipse hasta aquí (casi paralelo a la patilla)
-HX, HY = 72.0, r(ell(math.radians(TE), 5)[1])        # eje de la bisagra
-TCX = 68.2               # plano medio de las patillas (pegadas a la cara interior del módulo)
+
+# ---------- patilla: un solo cuerpo continuo que va de ancho (bisagra) a estrecho (oreja)
+X_IN = 64.4                                   # cara interior plana (contra la cabeza), constante
+W0, W1, H0, H1 = 12.4, 4.8, 26.0, 7.0         # ancho y alto en la bisagra → en la oreja
+T0, T1 = 22.6, 15.0                           # borde superior: continúa la línea del visor y baja suave
+Y0 = 46.0                                     # frente de la patilla: plano de la bisagra (junta de 0,4 mm)
+YE = 150.0                                    # fin del tramo que se estrecha (luego el gancho)
+HX, HY = X_IN + W0 / 2, r(Y0 - .2)           # eje de la bisagra
+def sec(y):
+    s = min(max((y - Y0) / (YE - Y0), 0), 1)
+    w = W1 + (W0 - W1) * (1 - s ** 2.4); h = H1 + (H0 - H1) * (1 - s ** 2.4)
+    top = T0 - (T0 - T1) * s ** 1.7
+    return w, h, top, top - h
+def rrect(cx, cz, w, h, rc, n=10):
+    pts = []
+    for qx, qz, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        ox, oz = cx + qx * (w / 2 - rc), cz + qz * (h / 2 - rc)
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n); pts.append((ox + rc * math.cos(a), oz + rc * math.sin(a)))
+    return pts
+def section_loop(y, scale=1.):
+    w, h, top, bot = sec(y); cz = (top + bot) / 2; cx = X_IN + w / 2
+    w2, h2 = w * scale, h * scale
+    rc = min(w2, h2) * .28
+    return loop([(x, -z) for x, z in rrect(cx, cz, w2, h2, rc)])   # loft girado −90° en X: v local = −z
+def wall(y0, y1, x0, x1, z0, z1, f=.6):
+    """Pared mínima entre una caja (con aristas redondeadas f) y la sección de la patilla."""
+    worst = 99
+    for y in (y0, (y0 + y1) / 2, y1):
+        w, h, top, bot = sec(y); rc = min(w, h) * .28; cx = X_IN + w / 2; cz = (top + bot) / 2
+        for px in (x1, (x0 + x1) / 2):
+            for pz in (z0, z1):
+                # punto de la esquina de la caja (retirado por su redondeo)
+                qx = px + (f - f / math.sqrt(2)) * (-1 if px > cx else 1); qz = pz + (f - f / math.sqrt(2)) * (-1 if pz > cz else 1)
+                dx = abs(qx - cx) - (w / 2 - rc); dz = abs(qz - cz) - (h / 2 - rc)
+                d = rc - math.hypot(max(dx, 0), max(dz, 0)) if dx > 0 and dz > 0 else min(w / 2 - abs(qx - cx), h / 2 - abs(qz - cz))
+                worst = min(worst, d)
+    return round(worst, 2)
+WALLS = {}
 
 # 1. Visor de una pieza: lámina de 2 mm en semielipse, recortada por un contorno frontal todo curvo
-ext('lente', 'Visor: lámina reflectante negra 2 mm (opaca, planta elíptica)', band(0, 2, -TV, TV, 90), [0, 0, -33], XY, 56, color=LENS, fin='espejo')
-outline = catmull(mirror_x([(0, 19.2), (30, 20), (54, 19.4), (67.5, 18.2), (72.4, 15.4), (73.6, 7), (72.8, -6),
+ext('lente', 'Visor: lámina reflectante negra 2 mm (opaca, planta elíptica)', band(0, 2, -TV, TV, 90), [0, 0, -33], XY, 58, color=LENS, fin='espejo')
+outline = catmull(mirror_x([(0, 19.6), (30, 20.6), (54, 21.2), (66.5, 21.6), (71.8, 19.6), (73.6, 11), (73, -4),
                             (67, -19.5), (57, -27), (44, -29.2), (31, -27.4), (21.5, -21), (14, -13.2), (7, -9.6), (0, -9)]), 10)
-ext('contorno', 'Contorno frontal ≈146 × 49, sin tramos rectos (intersección)', loop(outline), [0, 0, 0], XZ, 90, op='int', color=LENS, sym=1)
+ext('contorno', 'Contorno frontal ≈146 × 51, sin tramos rectos (intersección)', loop(outline), [0, 0, 0], XZ, 90, op='int', color=LENS, sym=1)
 
-# 2. Montura tras el visor: ceja continua hasta la bisagra, terminal que se funde con el módulo
-ext('ceja', 'Montura superior (ceja) con canal del cable, oculta tras el visor', band(2.1, 10.6, -TE, TE, 90), [0, 0, 3.5], XY, 13, b=1.5, bs=4)
-ext('terminal', 'Terminal: la ceja sale tras el visor y se curva hasta la bisagra', band(0, 10.6, TV - .4, TE, 24), [0, 0, 3.5], XY, 13, b=1.5, bs=4, mir=MX)
+# 2. Montura tras el visor: ceja continua y terminal con la misma sección que el frente de la patilla
+ext('ceja', 'Montura superior (ceja) con canal del cable, oculta tras el visor', band(2.1, 7.8, -TE, TE, 90), [0, 0, 3.5], XY, 13, b=1.5, bs=4)
+_, _, top0, bot0 = sec(Y0)
+ext('terminal', 'Terminal: continúa el visor con la sección del frente de la patilla', band(0, 12, TV - .4, 86, 30), [0, 0, bot0], XY, top0 - bot0, b=3.2, bs=6, mir=MX)
+box('junta', 'Plano de la bisagra: corte recto del terminal (junta 0,4 mm)', [30, 30, 60], [75, Y0 - .4 + 15, 10], op='sub', mir=MX)
 # 3. Puente central: cámara, sensor de distancia y LED
 TP = t_at_x(15)
 ext('puente', 'Puente central tras el visor (cámara, sensor, LED)', band(2.1, 11, -TP, TP, 16), [0, 0, -8.6], XY, 26.1, b=1.2, bs=3)
@@ -115,72 +154,96 @@ box('hueco_sensor', 'Alojamiento sensor de distancia 10 × 7 × 2', [10.4, 2.4, 
 cyl('ventana_sensor', 'Ventanas del sensor (emisor/receptor) Ø2,4', 1.2, 6, [2.5, -5.5, -4.6], rot=(90, 0, 0), op='sub', mir=MX)
 cyl('ventana_led', 'Ventana del LED Ø2', 1.0, 6, [9.5, -5.3, 10], rot=(90, 0, 0), op='sub')
 ext('canal', 'Canal del cable plano 1,2 × 4,5 por dentro de la ceja', band(5.6, 6.8, -TE, TE, 90), [0, 0, 11], XY, 4.5, op='sub')
-# 4. Plaquetas nasales en forma de gota, inclinadas 18°
-ext('plaqueta', 'Plaqueta nasal integrada (ovalada)', ellipse_loop(9.8, -16, 1.6, 8.2, 18), [0, -1, 0], XZ, 7, sym=1, b=1.2, bs=3, mir=MX)
+# 4. Apoyo nasal integrado: un reborde continuo que sigue el arco del puente por detrás del visor
+nose = [p for p in outline if abs(p[0]) <= 23 and p[1] < -8.5]
+nose.sort(key=lambda p: p[0])
+lo = [(x, z + .4) for x, z in nose]; hi = [(x, z + 3.6) for x, z in reversed(nose)]
+ext('apoyo_nasal', 'Apoyo nasal integrado (reborde continuo, sin plaquetas)', loop(catmull(lo[::3] + hi[::3], 6)), [0, 0, 0], XZ, 9.6, sym=1, b=1.4, bs=4)
 
-# 5. Patillas: perfil lateral continuo que sale del módulo y cae en el gancho de la oreja
-temple = catmull([(HY + 18, 15.6), (HY + 62, 15.2), (128, 13.6), (146, 9.4), (159, 0), (165.5, -13), (166, -24.5),
-                  (162.5, -30.5), (158.2, -28.8), (157.6, -19), (153.5, -6.5), (143, 2.6), (124, 6.2), (HY + 62, 6.6), (HY + 18, 6.4)], 10)
-ext('patilla', 'Patilla 145 mm con gancho de oreja (perfil todo curvo)', loop(temple), [TCX, 0, 0], YZ, 4.5, sym=1, b=1.1, bs=3, mir=MX)
+# 5. Patillas: secciones redondeadas recubiertas (loft) de 13 × 26 en la bisagra a 4,8 × 7 en la oreja
+ys = [Y0, Y0 + .7, Y0 + 1.8, Y0 + 3.4]
+ys += [Y0 + 3.4 + (YE - Y0 - 3.4) * (i / 30) for i in range(1, 31)]
+scl = {}
+for i in range(len(ys) - 1):
+    o = {"id": f'patilla_{i:02d}', "name": f'Patilla continua · tramo {i + 1}', "type": "loft", "op": "add", "color": FR, "hidden": False,
+         "p": {"h": r(ys[i + 1] - ys[i]), "n": 64}, "pos": [0, r(ys[i]), 0], "rot": [-90, 0, 0],
+         "sk": {"loops": [section_loop(ys[i], scl.get(i, 1))]}, "sk2": {"loops": [section_loop(ys[i + 1], scl.get(i + 1, 1))]}, "mir": MX}
+    objs.append(o)
+# gancho de la oreja: continúa la sección final (4,8 × 7) y cae en curva
+w1, h1, t1, b1 = sec(YE); _, _, t14, b14 = sec(YE - 10)
+hook = catmull([(YE - 10, t14 - .15), (YE, t1 - .1), (157, t1 - 2.4), (162.2, t1 - 9), (164.4, -4), (163.8, -14), (161.4, -21),
+                (158.6, -22.8), (156.4, -20.6), (157.6, -12), (157.2, -3), (154.2, b1 - 2.6), (YE, b1 + .1), (YE - 10, b14 + .15)], 10)
+ext('gancho', 'Gancho de la oreja (continuación de la patilla)', loop(hook), [X_IN + W1 / 2, 0, 0], YZ, W1 - .2, sym=1, b=1.4, bs=4, mir=MX)
 
-# 6. Bisagras (nudillos ocultos entre terminal y módulo)
-cyl('nudillo_f', 'Nudillos de la bisagra (frontal)', 2.6, 13, [HX, HY, 10], mir=MX)
-cyl('ranura_bis', 'Hueco del nudillo de la patilla (holgura 0,3)', 3.0, 6.2, [HX, HY, 10], op='sub', mir=MX)
-cyl('nudillo_p', 'Nudillo de la patilla', 2.6, 5.6, [HX, HY, 10], mir=MX)
-ext('cuello', 'Cuello patilla–nudillo', ellipse_loop(HY + 2.2, 10, 2.6, 2.8), [HX, 0, 0], YZ, 4.5, sym=1, b=.8, bs=3, mir=MX)
-cyl('pasador', 'Agujero del pasador de bisagra Ø1,4', 0.75, 15, [HX, HY, 10], op='sub', mir=MX, n=16)
+# vaciado interior: la patilla es una carcasa (1,3 mm; 2,6 mm en la cara interior, donde apoyan las tapas)
+def inner_loop(y):
+    w, h, top, bot = sec(y); rc = max(min(w, h) * .28 - 1.3, .6)
+    x0, x1, z0, z1 = X_IN + 2.6, X_IN + w - 1.3, bot + 1.3, top - 1.3
+    return loop([(x, -z) for x, z in rrect((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, min(rc, (x1 - x0) / 2 - .01, (z1 - z0) / 2 - .01))])
+yi = [Y0 + 3.4 + (YE - 6 - Y0 - 3.4) * i / 20 for i in range(21)]
+for i in range(20):
+    objs.append({"id": f'vaciado_{i:02d}', "name": f'Vaciado interior de la patilla · tramo {i + 1}', "type": "loft", "op": "sub", "color": FR, "hidden": False,
+                 "p": {"h": r(yi[i + 1] - yi[i]), "n": 48}, "pos": [0, r(yi[i]), 0], "rot": [-90, 0, 0],
+                 "sk": {"loops": [inner_loop(yi[i])]}, "sk2": {"loops": [inner_loop(yi[i + 1])]}, "mir": MX})
 
-# 7. Módulos: perfil lateral en «lágrima» (frente redondo, lomo convexo, cola que se afila hacia la patilla)
-def pod(y0, L, h, zc=10):
-    k = [(0, .5), (.018, .8), (.08, .95), (.25, 1.0), (.55, .99), (.82, .95), (.96, .82), (1.0, .5), (.975, .19), (.9, .055),
-         (.7, .0), (.4, .0), (.15, .02), (.05, .08), (.012, .24)]
-    pts = [(y0 + L * u, zc - h / 2 + h * v) for u, v in k]
-    return catmull(pts, 12)
-def module(side, s, y0, L, h, x_in, x_out, bosses, xiao=False):
-    P = pod(y0, L, h); I = inset(P, 1.3); C = inset(P, 1.9)
-    xc = s * (x_in + x_out) / 2
-    ext(f'mod_{side}', f'Módulo {"derecho" if s < 0 else "izquierdo"} {L:g} × {h:g} × {x_out - x_in:g} '
-        f'({"XIAO ESP32-S3" if xiao else "batería"}), perfil en lágrima', loop(P), [xc, 0, 0], YZ, x_out - x_in, sym=1, b=2.6, bs=5)
-    ext(f'hueco_{side}', f'Hueco interior del módulo (paredes 1,3, abierto hacia la tapa)', loop(I),
-        [s * (x_in + 1.3 + x_out + 1) / 2, 0, 0], YZ, x_out + 1 - x_in - 1.3, op='sub', sym=1)
-    for j, by in enumerate(bosses):
-        cyl(f'boss_{side}{j}', 'Torreta para tornillo M2 de la tapa', 2.2, x_out - 1.6 - x_in - 1.3, [s * (x_in + 1.3 + x_out - 1.6) / 2, by, 10], rot=(0, 90, 0))
-        cyl(f'agujero_{side}{j}', 'Agujero M2 (rosca en plástico Ø1,6)', 0.8, 7, [s * (x_out - 3), by, 10], rot=(0, 90, 0), op='sub')
-    ext(f'tapa_{side}', 'Tapa exterior atornillada (mismo perfil, enrasada)', loop(C), [s * (x_out - .55), 0, 0], YZ, 1.5, sym=1, b=.6, bs=3, color='#232427')
-    for j, by in enumerate(bosses):
-        cyl(f'tornillo_{side}{j}', 'Tornillo M2 de cabeza plana', 1.9, .5, [s * (x_out + .45), by, 10], rot=(0, 90, 0), color='#55585d')
-    return P
-YR0, YL0 = HY + 3.2, HY + 3.2
-module('d', -1, YR0, 61, 22.5, 66, 78, [YR0 + 6, YR0 + 31])
-module('i', +1, YL0, 51, 23.5, 66, 75.6, [YL0 + 5.5, YL0 + 46])
-box('usb', 'Hueco USB-C 9,4 × 3,6 en la cola del módulo derecho', [3.6, 6, 9.4], [-72.6, YR0 + 60, 10], op='sub', f=1.2)
-ext('boton', 'Botón en relieve (tapa derecha), cúpula', ellipse_loop(YR0 + 18.5, 10, 3.6, 3.6), [-78.4, 0, 0], YZ, 1.6, sym=1, b=.7, bs=4, color='#2a2b2e')
-cyl('motor_pad_d', 'Apoyo del motor de vibración contra la sien (derecha)', 5, 1.2, [-65.4, YR0 + 17, 10], rot=(0, 90, 0))
-cyl('motor_pad_i', 'Apoyo del motor de vibración contra la sien (izquierda)', 5, 1.2, [65.4, YL0 + 17, 10], rot=(0, 90, 0))
+# 6. Bisagras (nudillos ocultos en la junta entre terminal y patilla)
+zc0 = (top0 + bot0) / 2
+cyl('nudillo_f', 'Nudillos de la bisagra (frontal)', 2.6, 20, [HX, HY, zc0], mir=MX)
+cyl('ranura_bis', 'Hueco del nudillo de la patilla (holgura 0,3)', 3.0, 6.6, [HX, HY, zc0], op='sub', mir=MX)
+cyl('nudillo_p', 'Nudillo de la patilla', 2.6, 6, [HX, HY, zc0], mir=MX)
+cyl('pasador', 'Agujero del pasador de bisagra Ø1,4', 0.75, 22, [HX, HY, zc0], op='sub', mir=MX, n=16)
 
-# 8. Altavoz en la curva de la oreja derecha: cápsula ovalada siguiendo la patilla, rejilla hacia la cabeza
-SPC, SPA = (150.5, 1.5), -52
-sp = ellipse_loop(*SPC, 10.2, 7.8, SPA, 56)
-ext('pod_alt', 'Cápsula del altavoz 15 × 11 × 3,5 (ovalada)', sp, [-67.2, 0, 0], YZ, 6.6, sym=1, b=2, bs=4)
-ext('hueco_alt', 'Hueco del altavoz', ellipse_loop(*SPC, 8.6, 6.3, SPA, 56), [-67.6, 0, 0], YZ, 4.6, op='sub', sym=1)
-ca, sa = math.cos(math.radians(SPA)), math.sin(math.radians(SPA))
-for j, u in enumerate([-4.5, -1.5, 1.5, 4.5]):
-    for v in ([-1.6, 1.6] if abs(u) > 3 else [-3, 0, 3]):
-        cyl(f'rejilla{j}{v:+.0f}', 'Rejilla del altavoz', 0.65, 2.6, [-64.4, r(SPC[0] + u * ca - v * sa), r(SPC[1] + u * sa + v * ca)], rot=(0, 90, 0), op='sub', n=12)
+# 7. Componentes dentro de la patilla, colocados donde la sección es suficiente.
+#    Bolsillos abiertos hacia la cabeza, cerrados con tapas enrasadas en la cara interior (la cara exterior queda lisa).
+def pocket(id, name, s, y0, size, zc, screws=True):
+    sx, sy, sz = size                         # x = espesor (hacia fuera), y = largo, z = alto
+    x0, x1 = X_IN + 1.2, X_IN + 1.2 + sx
+    WALLS[id] = wall(y0, y0 + sy, X_IN, x1, zc - sz / 2, zc + sz / 2)
+    yc = y0 + sy / 2
+    box(f'bolsillo_{id}', f'Bolsillo: {name}', [sx + 2.2, sy, sz], [s * (x1 - (sx + 2.2) / 2), yc, zc], op='sub', f=.6)
+    m = 3.6 if screws else .9
+    box(f'rebaje_{id}', 'Rebaje de la tapa (1,2 mm)', [2.4, sy + 2 * m, sz + 1.8], [s * (X_IN + .0), yc, zc], op='sub', f=.8)
+    box(f'tapa_{id}', 'Tapa interior enrasada', [1.2, sy + 2 * m - .2, sz + 1.6], [s * (X_IN + .6), yc, zc], f=.5, color='#232427')
+    if screws:
+        for j, yy in enumerate((y0 - 1.9, y0 + sy + 1.9)):
+            cyl(f'pilar_{id}{j}', 'Pilar para el tornillo de la tapa', 1.7, sx + 1.2, [s * (X_IN + 1.2 + (sx + 1.2) / 2), yy, zc], rot=(0, 90, 0))
+            cyl(f'agujero_{id}{j}', 'Agujero M1,6', .65, 6, [s * (X_IN + 3), yy, zc], rot=(0, 90, 0), op='sub', n=16)
+            cyl(f'tornillo_{id}{j}', 'Tornillo M1,6 de cabeza plana (enrasado)', 1.4, .4, [s * (X_IN + .2), yy, zc], rot=(0, 90, 0), color='#55585d')
+    return x0, x1, yc
+def zmid(y): _, _, t, b = sec(y); return (t + b) / 2
+# derecha (−X): XIAO de pie (USB-C hacia abajo), motor y altavoz
+yx = Y0 + 5.6
+_, _, yxc = pocket('xiao', 'XIAO ESP32-S3 9 × 17,8 × 21 (USB-C abajo)', -1, yx, (9.4, 18.2, 21.4), r(zmid(yx + 9)))
+box('usb', 'Salida USB-C 9,4 × 3,6 por la cara inferior', [3.8, 9.8, 6], [-(X_IN + 1.2 + 2.6), yxc, r(zmid(yx + 9) - 10.7 - 1.2)], op='sub', f=1.2)
+ym_d = yx + 18.2 + 3.4
+pocket('motor_d', 'Motor de vibración Ø8 × 3,2', -1, ym_d, (3.6, 8.6, 8.6), r(zmid(ym_d + 4.3)), screws=False)
+ys_d = ym_d + 8.6 + 4.6
+_, _, ysc = pocket('altavoz', 'Altavoz 15 × 11 × 3,5 (rejilla hacia el oído)', -1, ys_d, (3.9, 15.4, 11.4), r(zmid(ys_d + 7.7)), screws=False)
+for j, u in enumerate([-5.4, -2.7, 0, 2.7, 5.4]):
+    for v in ([-2.4, 0, 2.4] if abs(u) < 5 else [-1.2, 1.2]):
+        cyl(f'rejilla{j}{v:+.0f}', 'Rejilla del altavoz (en la tapa interior)', .55, 3, [-(X_IN + .6), r(ysc + u), r(zmid(ys_d + 7.7) + v)], rot=(0, 90, 0), op='sub', n=12)
+# botón táctil: cúpula baja sobre la cara exterior, encima de la XIAO
+wb, _, _, _ = sec(yxc)
+ext('boton', 'Botón táctil (cúpula baja en la cara exterior)', ellipse_loop(yxc, r(zmid(yxc) + 2), 3.4, 3.4), [-(X_IN + wb), 0, 0], YZ, 1.6, sym=1, b=.7, bs=4, color='#2a2b2e')
+# izquierda (+X): batería y motor
+yb = Y0 + 5.6
+pocket('bateria', 'Batería 30 × 20 × 6', +1, yb, (6.4, 30.4, 20.4), r(zmid(yb + 15)))
+ym_i = yb + 30.4 + 3.4
+pocket('motor_i', 'Motor de vibración Ø8 × 3,2', +1, ym_i, (3.6, 8.6, 8.6), r(zmid(ym_i + 4.3)), screws=False)
 
-# 9. Componentes (referencia, ocultar antes de exportar el STL)
+# 8. Componentes (referencia, ocultar antes de exportar el STL)
 G = '#2e7d4f'
 box('ref_camara', 'Cámara 8,5 × 8,5 × 5 (referencia)', [8.5, 5, 8.5], [0, -0.9, 4.3], color='#111111')
 cyl('ref_objetivo', 'Objetivo de la cámara (referencia, visible a través del visor)', 2.4, 1.6, [0, -4.0, 4.3], rot=(90, 0, 0), color='#2c3f63', fin='brillo')
 box('ref_sensor', 'Sensor de distancia 10 × 7 × 2 (referencia)', [10, 2, 7], [0, -2.6, -4.6], color='#6b2a6b')
-box('ref_xiao', 'XIAO ESP32-S3 21 × 17,8 × 9 (referencia)', [9, 21, 17.8], [-72, YR0 + 46.5, 10], color=G)
-box('ref_bateria', 'Batería 30 × 20 × 6 (referencia)', [6, 30, 20], [71.4, YL0 + 25.5, 10], color='#c9b037')
-cyl('ref_motor_d', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [-68.9, YR0 + 17, 10], rot=(0, 90, 0), color='#8a8f96')
-cyl('ref_motor_i', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [68.9, YL0 + 17, 10], rot=(0, 90, 0), color='#8a8f96')
-box('ref_altavoz', 'Altavoz 15 × 11 × 3,5 (referencia)', [3.5, 15, 11], [-66.6, *SPC], rot=(SPA, 0, 0), color='#8a8f96')
+box('ref_xiao', 'XIAO ESP32-S3 21 × 17,8 × 9 (referencia, de pie)', [9, 17.8, 21], [-(X_IN + 1.2 + 4.7), yxc, r(zmid(yx + 9))], color=G)
+box('ref_bateria', 'Batería 30 × 20 × 6 (referencia)', [6, 30, 20], [X_IN + 1.2 + 3.2, yb + 15.2, r(zmid(yb + 15))], color='#c9b037')
+cyl('ref_motor_d', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [-(X_IN + 1.2 + 1.8), ym_d + 4.3, r(zmid(ym_d + 4.3))], rot=(0, 90, 0), color='#8a8f96')
+cyl('ref_motor_i', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [X_IN + 1.2 + 1.8, ym_i + 4.3, r(zmid(ym_i + 4.3))], rot=(0, 90, 0), color='#8a8f96')
+box('ref_altavoz', 'Altavoz 15 × 11 × 3,5 (referencia)', [3.5, 15, 11], [-(X_IN + 1.2 + 1.95), ysc, r(zmid(ys_d + 7.7))], color='#8a8f96')
 
 Z0 = 33   # apoya el visor en el plano z = 0
 for o in objs: o["pos"][2] = round(o["pos"][2] + Z0, 2)
 model = {"name": "gafas de asistencia para ciegos", "units": "mm", "objects": objs, "refs": []}
 json.dump(model, open(sys.argv[1], 'w'), ensure_ascii=False)
-print(len(objs), 'objetos · visor hasta t =', round(TV, 1), '° · bisagra y =', HY)
+print(len(objs), 'objetos · bisagra y =', HY, '· frente patilla y =', Y0, '· paredes mín.:', WALLS)
