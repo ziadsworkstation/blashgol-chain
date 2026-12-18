@@ -105,11 +105,15 @@ area('tira_lat', .05, .9, 6, (-.55, -.25, .12), (0, .0, .02), (1, 1, 1))
 world = bpy.data.worlds.new('mundo'); sc.world = world; world.use_nodes = True
 bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (*srgb('#d8d3cc'), 1); bg.inputs['Strength'].default_value = .008
 
-# ---------- render
+# ---------- render (SIN_FONDO=1 → PNG con alfa: el ciclorama no se ve pero sigue reflejándose en el visor)
+SIN_FONDO = os.environ.get('SIN_FONDO') == '1'
+if SIN_FONDO:
+    sc.render.film_transparent = True; cyc.visible_camera = False; cyc.visible_shadow = False
+    sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'; sc.render.image_settings.color_depth = '16'
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES
 sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .01; sc.cycles.use_denoising = True
 sc.cycles.max_bounces = 10; sc.cycles.glossy_bounces = 6; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
-sc.render.resolution_x = WIDTH; sc.render.resolution_y = int(WIDTH * 2 / 3)
+sc.render.resolution_x = WIDTH; sc.render.resolution_y = int(WIDTH * (3 / 4 if SIN_FONDO else 2 / 3))
 sc.view_settings.view_transform = 'AgX'
 for look in ('AgX - Medium High Contrast', 'Medium High Contrast'):
     try: sc.view_settings.look = look; break
@@ -122,11 +126,21 @@ SHOTS = [  # nombre, posición (mm), objetivo (mm), focal, f/
     ('modulo', (-330, 70, 110), (-72, 60, 30), 85, 4),
     ('camara', (-60, -160, 70), (0, 0, 33), 100, 3.2),
 ]
+if SIN_FONDO:   # perspectivas principales, todo enfocado
+    C = (0, 62, 22)
+    SHOTS = [
+        ('frontal', (0, -720, 48), (0, 50, 24), 85, 0),
+        ('tres_cuartos_der', (-440, -500, 210), C, 85, 0),     # lado derecho de quien las lleva (módulo XIAO, botón)
+        ('tres_cuartos_izq', (440, -500, 210), C, 85, 0),      # lado izquierdo (batería)
+        ('lateral', (-740, 72, 26), (0, 72, 22), 85, 0),
+        ('cenital', (0, -40, 780), (0, 70, 20), 85, 0),
+        ('trasera', (-420, 600, 250), C, 85, 0),
+    ]
 for name, pos, tgt, lens, fs in SHOTS:
     if ONLY and name not in ONLY: continue
     cam.location = Vector(pos) * S; dv = (Vector(tgt) - Vector(pos)) * S
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
     camd.lens = lens; camd.sensor_width = 36; camd.clip_start = .005
-    camd.dof.use_dof = True; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
-    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_') + name + '.png')
+    camd.dof.use_dof = fs > 0; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
+    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_') + ('sf_' if SIN_FONDO else '') + name + '.png')
     bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
