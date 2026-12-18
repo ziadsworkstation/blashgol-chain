@@ -68,9 +68,15 @@ M = {
         'boton': iris('boton_cromatico', (.5, .5, .52), .3)} if CROMO else {}),
     'objetivo': mat('objetivo_camara', srgb('#101a2e'), rough=.02, coat=1., coat_rough=.0, metal=.3),
     'interno': mat('componente', srgb('#2a2c2f'), rough=.6),
+    'pcb': mat('placa_electronica', srgb('#1f2422'), rough=.35, coat=.4, coat_rough=.15),
+    'bateria': mat('bateria_lipo_aluminio', srgb('#b9bcc0'), rough=.38, metal=1.),
+    'metal': mat('componente_metal', srgb('#8d9298'), rough=.3, metal=1.),
 }
 def classify(c):
     r, g, b, rough, metal = (c + [.55, .05])[:5]
+    if g > 2 * r and g > .1: return 'pcb'
+    if r > .4 and b < .1: return 'bateria'
+    if .2 < r < .35 and abs(r - b) < .1: return 'metal'
     if metal > .5 or (max(r, g, b) < .006 and rough > .3 and r < .005): return 'visor'
     if b > 2 * r and b > .1: return 'objetivo'
     if abs(r - .011) < .003: return 'pa12'
@@ -79,20 +85,28 @@ def classify(c):
     if abs(r - .023) < .003: return 'boton'
     return 'interno'
 keys = list(M)
-P = geo['pos']; tri = len(P) // 9
-me = bpy.data.meshes.new('gafas')
-me.from_pydata([(P[i] * S, P[i + 1] * S, P[i + 2] * S) for i in range(0, len(P), 3)], [], [(3 * t, 3 * t + 1, 3 * t + 2) for t in range(tri)])
-for k in keys: me.materials.append(M[k])
-mi = [0] * tri
-for start, count, m in geo['groups']:
-    k = keys.index(classify(list(geo['mats'][m])))
-    for t in range(start // 3, (start + count) // 3): mi[t] = k
-me.polygons.foreach_set('material_index', mi)
-bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.00001); bm.to_mesh(me); bm.free()
-for p in me.polygons: p.use_smooth = True
-me.set_sharp_from_angle(angle=math.radians(32))
-ob = bpy.data.objects.new('gafas', me); col.objects.link(ob)
-wn = ob.modifiers.new('normales', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; wn.weight = 100   # evita estrías en caras largas de la CSG
+def build(g, off=(0, 0, 0), name='gafas'):
+    P = g['pos']; tri = len(P) // 9
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([((P[i] + off[0]) * S, (P[i + 1] + off[1]) * S, (P[i + 2] + off[2]) * S) for i in range(0, len(P), 3)], [], [(3 * t, 3 * t + 1, 3 * t + 2) for t in range(tri)])
+    for k in keys: me.materials.append(M[k])
+    mi = [0] * tri
+    for start, count, m in g['groups']:
+        k = keys.index(classify(list(g['mats'][m])))
+        for t in range(start // 3, (start + count) // 3): mi[t] = k
+    me.polygons.foreach_set('material_index', mi)
+    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.00001); bm.to_mesh(me); bm.free()
+    for p in me.polygons: p.use_smooth = True
+    me.set_sharp_from_angle(angle=math.radians(32))
+    ob = bpy.data.objects.new(name, me); col.objects.link(ob)
+    wn = ob.modifiers.new('normales', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; wn.weight = 100   # evita estrías en caras largas de la CSG
+    return ob
+# EXPLOSION: el JSON es {"parts": [{"name", "geo", "off": [x, y, z] mm}, ...]} → una malla por pieza, desplazada
+EXPLO = 'parts' in geo
+if EXPLO:
+    for pt in geo['parts']: build(json.load(open(pt['geo'])), pt['off'], pt['name'])
+else:
+    ob = build(geo)
 
 # ---------- estudio: fondo curvo (ciclorama) gris cálido
 cyc_m = mat('fondo', srgb('#34322f'), rough=.8)
@@ -144,7 +158,12 @@ SHOTS = [  # nombre, posición (mm), objetivo (mm), focal, f/
     ('modulo', (-330, 70, 110), (-72, 60, 30), 85, 4),
     ('camara', (-60, -160, 70), (0, 0, 33), 100, 3.2),
 ]
-if SIN_FONDO:   # perspectivas principales, todo enfocado
+if EXPLO:   # vista explosionada: delantera y trasera elevadas, todo enfocado
+    SHOTS = [
+        ('explosionado_delantero', (-620, -760, 470), (0, 32, 24), 90, 0),
+        ('explosionado_trasero', (-640, 860, 500), (0, 48, 24), 90, 0),
+    ]
+elif SIN_FONDO:   # perspectivas principales, todo enfocado
     C = (0, 62, 22)
     SHOTS = [
         ('frontal', (0, -720, 48), (0, 50, 24), 85, 0),
@@ -160,5 +179,5 @@ for name, pos, tgt, lens, fs in SHOTS:
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
     camd.lens = lens; camd.sensor_width = 36; camd.clip_start = .005
     camd.dof.use_dof = fs > 0; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
-    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_cromo_' if CROMO else 'gafas_') + ('sf_' if SIN_FONDO else '') + name + '.png')
+    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_cromo_' if CROMO else 'gafas_') + ('sf_' if SIN_FONDO and not EXPLO else '') + name + '.png')
     bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
