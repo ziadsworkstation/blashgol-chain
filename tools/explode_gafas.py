@@ -15,9 +15,9 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # pieza → ids de las operaciones de suma que le pertenecen (las restas e intersecciones se conservan siempre)
 PARTS = {
     'visor': r'lente$',
-    'frente': r'(ceja|terminal|puente|apoyo_nasal|nudillo_f)$',
+    'frente': r'(ceja|terminal|puente|apoyo_nasal|nudillo_m\w|brazo_m\w)$',
     'camara': r'ref_(camara|objetivo|sensor)$',
-    'patilla': r'(patilla_\d+|gancho|nudillo_p|boton|pilar_\w+)$',
+    'patilla': r'(patilla(_\d+)?|gancho|nudillo_p|brazo_p|boton|pilar_\w+)$',
     'tapas': r'(tapa_\w+|tornillo_\w+)$',
     'componentes': r'ref_(xiao|bateria|motor_d|motor_i|altavoz)$',
 }

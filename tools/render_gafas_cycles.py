@@ -71,9 +71,15 @@ M = {
     'pcb': mat('placa_electronica', srgb('#1f2422'), rough=.35, coat=.4, coat_rough=.15),
     'bateria': mat('bateria_lipo_aluminio', srgb('#b9bcc0'), rough=.38, metal=1.),
     'metal': mat('componente_metal', srgb('#8d9298'), rough=.3, metal=1.),
+    'polvo': mat('chapa_pintura_polvo_negra', srgb('#1c1d1f'), rough=.55, bump=(4000, .05)),
+    'satinado': mat('acero_satinado', srgb('#c4c7cb'), rough=.34, metal=1.),
+    'varilla': mat('varilla_incienso', srgb('#5b3220'), rough=.85),
+    'brasa': mat('brasa', srgb('#ff6a2a'), rough=.6),
 }
+PIEZA = os.environ.get('PIEZA')      # soporte | bandeja: piezas del portainciensos (otra paleta de materiales)
 def classify(c):
     r, g, b, rough, metal = (c + [.55, .05])[:5]
+    if PIEZA: return 'satinado' if r > .3 else 'metal' if r > .05 else 'polvo'
     if g > 2 * r and g > .1: return 'pcb'
     if r > .4 and b < .1: return 'bateria'
     if .2 < r < .35 and abs(r - b) < .1: return 'metal'
@@ -102,11 +108,23 @@ def build(g, off=(0, 0, 0), name='gafas'):
     wn = ob.modifiers.new('normales', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; wn.weight = 100   # evita estrías en caras largas de la CSG
     return ob
 # EXPLOSION: el JSON es {"parts": [{"name", "geo", "off": [x, y, z] mm}, ...]} → una malla por pieza, desplazada
+if PIEZA:
+    keep = range(0, 5) if PIEZA == 'bandeja' else range(5, len(geo['groups']))
+    P, G = [], []
+    for k in keep:
+        st, ct, m = geo['groups'][k]; G.append([len(P) // 3, ct, m]); P += geo['pos'][3 * st:3 * (st + ct)]
+    stick = geo.get('stick'); geo = {'pos': P, 'groups': G, 'mats': geo['mats']}
 EXPLO = 'parts' in geo
 if EXPLO:
     for pt in geo['parts']: build(json.load(open(pt['geo'])), pt['off'], pt['name'])
 else:
     ob = build(geo)
+if PIEZA == 'bandeja' and stick and os.environ.get('VARILLA') == '1':   # varilla encendida apoyada en la ranura (inclinada 42°)
+    c = Vector(stick['pos']) * S; dv = Vector((math.sin(math.radians(42)), 0, math.cos(math.radians(42))))
+    for nm, a, b, r, mk in (('varilla', c - dv * .110, c + dv * .104, .0011, 'varilla'), ('brasa', c + dv * .104, c + dv * .110, .00115, 'brasa')):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=r, depth=(b - a).length, location=(a + b) / 2)
+        o = bpy.context.active_object; o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (b - a).to_track_quat('Z', 'Y'); o.data.materials.append(M[mk])
+        if mk == 'brasa': M[mk].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 6; M[mk].node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1, .3, .08, 1)
 
 # ---------- estudio: fondo curvo (ciclorama) gris cálido
 cyc_m = mat('fondo', srgb('#34322f'), rough=.8)
@@ -129,13 +147,18 @@ def area(name, size, size_y, energy, loc, target, color=(1, 1, 1), visible=False
     o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y')
     o.visible_camera = visible; return o
 # key: softbox grande arriba a la izquierda delante; relleno suave a la derecha; contraluz; dos tiras para el visor
+SUAVE = os.environ.get('SUAVE') == '1'      # luz difusa: fuentes 2,5 veces más grandes y el doble de lejos
+if SUAVE:
+    def area(name, size, size_y, energy, loc, target, color=(1, 1, 1), visible=False, shape='RECTANGLE', spread=None, _a=area):
+        if name.startswith('tira'): return None
+        return _a(name, size * 2.5, size_y * 2.5, energy * 5, tuple(v * 2 for v in loc), target, color, visible, shape, spread)
 area('key', .9, .6, 14, (-.45, -.55, .55), (0, .03, .02), (1, .97, .93))
 area('relleno', 1.2, 1.2, 4, (.7, -.4, .25), (0, .03, .02), (.92, .95, 1))
 area('contra', .6, .25, 10, (.1, .55, .45), (0, .03, .02), (1, .95, .88))
 area('tira_sup', 1.4, .06, 9, (0, -.35, .42), (0, .0, .02), (1, 1, 1))
 area('tira_lat', .05, .9, 6, (-.55, -.25, .12), (0, .0, .02), (1, 1, 1))
 world = bpy.data.worlds.new('mundo'); sc.world = world; world.use_nodes = True
-bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (*srgb('#d8d3cc'), 1); bg.inputs['Strength'].default_value = .008
+bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (*srgb('#d8d3cc'), 1); bg.inputs['Strength'].default_value = .05 if os.environ.get('SUAVE') == '1' else .008
 
 # ---------- render (SIN_FONDO=1 → PNG con alfa: el ciclorama no se ve pero sigue reflejándose en el visor)
 SIN_FONDO = os.environ.get('SIN_FONDO') == '1'
@@ -147,7 +170,7 @@ sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .01; sc.c
 sc.cycles.max_bounces = 10; sc.cycles.glossy_bounces = 6; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
 sc.render.resolution_x = WIDTH; sc.render.resolution_y = int(WIDTH * (3 / 4 if SIN_FONDO else 2 / 3))
 sc.view_settings.view_transform = 'AgX'
-for look in ('AgX - Medium High Contrast', 'Medium High Contrast'):
+for look in (('AgX - Base Contrast', 'Base Contrast') if os.environ.get('SUAVE') == '1' else ('AgX - Medium High Contrast', 'Medium High Contrast')):
     try: sc.view_settings.look = look; break
     except Exception: pass
 sc.view_settings.exposure = float(os.environ.get('EXPO', '0'))
@@ -173,11 +196,26 @@ elif SIN_FONDO:   # perspectivas principales, todo enfocado
         ('cenital', (0, -40, 780), (0, 70, 20), 85, 0),
         ('trasera', (-420, 600, 250), C, 85, 0),
     ]
+ORTO = os.environ.get('ORTO') == '1'
+if ORTO:          # vistas diédricas en proyección ortogonal (alzado, perfil, planta, posterior) encuadradas con la caja de la pieza
+    import numpy as np
+    bpy.context.view_layer.update()
+    allp = np.array([tuple(o.matrix_world @ v.co) for o in col.objects if o.type == 'MESH' and o.name != 'ciclorama' for v in o.data.vertices]) / S
+    lo, hi = allp.min(0), allp.max(0); C = tuple((lo + hi) / 2); dx, dy, dz = hi - lo
+    fy = -1 if os.environ.get('FRENTE', '-y') == '-y' else 1          # lado del que se mira el alzado
+    fit = lambda w, h: max(w, h * 4 / 3) * 1.14
+    SHOTS = [
+        ('alzado', (C[0], C[1] + fy * 900, C[2]), C, fit(dx, dz), 0),
+        ('perfil', (C[0] - 900, C[1], C[2]), C, fit(dy, dz), 0),
+        ('planta', (C[0], C[1], C[2] + 900), C, fit(dx, dy), 0),
+        ('posterior', (C[0], C[1] - fy * 900, C[2]), C, fit(dx, dz), 0),
+    ]
 for name, pos, tgt, lens, fs in SHOTS:
     if ONLY and name not in ONLY: continue
     cam.location = Vector(pos) * S; dv = (Vector(tgt) - Vector(pos)) * S
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
-    camd.lens = lens; camd.sensor_width = 36; camd.clip_start = .005
+    camd.lens = 50 if ORTO else lens; camd.sensor_width = 36; camd.clip_start = .005
+    camd.type = 'ORTHO' if ORTO else 'PERSP'; camd.ortho_scale = (lens if ORTO else 190) * S   # en ORTO, «focal» = ancho visto (mm)
     camd.dof.use_dof = fs > 0; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
-    sc.render.filepath = os.path.join(out_dir, ('gafas_blanco_' if BLANCO else 'gafas_cromo_' if CROMO else 'gafas_') + ('sf_' if SIN_FONDO and not EXPLO else '') + name + '.png')
+    sc.render.filepath = os.path.join(out_dir, (PIEZA + '_' if PIEZA else 'gafas_blanco_' if BLANCO else 'gafas_cromo_' if CROMO else 'gafas_') + ('orto_' if ORTO else 'sf_' if SIN_FONDO and not EXPLO else '') + name + '.png')
     bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
