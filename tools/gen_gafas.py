@@ -92,21 +92,27 @@ def cyl(id, name, rad, h, pos, rot=(0, 0, 0), op='add', color=FR, n=32, **kw):
 MX = {"x": True, "y": False, "z": False}
 XY, XZ, YZ = (0, 0, 0), (90, 0, 0), (90, 90, 0)     # YZ: u → y, v → z, extruye en X
 
-TV = t_at_x(73)          # el visor acaba en x = ±73 (146 mm de ancho)
-TE = 78.0                # el terminal sigue la elipse hasta aquí (casi paralelo a la patilla)
+# ---------- silueta lateral: dos líneas que nacen del visor y convergen hacia la oreja
+Y0 = 46.0                                     # plano de la bisagra (junta de 0,4 mm)
+YI = 128.0                                    # punto de inflexión: ahí empieza la curva del gancho de la oreja
+def Tl(y): return 22.4 - .07 * (y - 20)       # borde superior: casi horizontal, baja suave
+KB = (6.5 + 13) / (YI - Y0)
+def Bl(y): return -13 + KB * (y - Y0)         # borde inferior: sale de abajo del visor y sube en línea recta
+def Bvis(y):                                  # borde inferior del visor visto de lado: enlaza (G1) el fondo de la lente con la línea
+    u = (y - 3.8) / 28.2
+    return Bl(y) - (6.2 * (1 - u) ** 2 if u < 1 else 0)
+def y2x(y): return A * math.sin(math.acos(max(-1, min(1, (YC - y) / B))))
+TV = math.degrees(math.acos((YC - (Y0 + 1.2)) / B))   # el visor llega hasta la bisagra (se corta en el plano de la junta)
+TE = 84.0
 
 # ---------- patilla: un solo cuerpo continuo que va de ancho (bisagra) a estrecho (oreja)
-X_IN = 64.4                                   # cara interior plana (contra la cabeza), constante
-W0, W1, H0, H1 = 12.4, 4.8, 26.0, 7.0         # ancho y alto en la bisagra → en la oreja
-T0, T1 = 22.6, 15.0                           # borde superior: continúa la línea del visor y baja suave
-Y0 = 46.0                                     # frente de la patilla: plano de la bisagra (junta de 0,4 mm)
-YE = 150.0                                    # fin del tramo que se estrecha (luego el gancho)
-HX, HY = X_IN + W0 / 2, r(Y0 - .2)           # eje de la bisagra
+W0, W1 = 12.8, 4.8                            # ancho en la bisagra → en la oreja
+X_IN = r(y2x(Y0 - .4) - W0)                   # cara interior plana; la cara exterior enrasa con el visor en la bisagra
+HX, HY = X_IN + W0 / 2, r(Y0 - .2)            # eje de la bisagra
 def sec(y):
-    s = min(max((y - Y0) / (YE - Y0), 0), 1)
-    w = W1 + (W0 - W1) * (1 - s ** 2.4); h = H1 + (H0 - H1) * (1 - s ** 2.4)
-    top = T0 - (T0 - T1) * s ** 1.7
-    return w, h, top, top - h
+    s = min(max((y - Y0) / (YI - Y0), 0), 1)
+    w = W1 + (W0 - W1) * (1 - s ** 2.4)
+    return w, Tl(y) - Bl(y), Tl(y), Bl(y)
 def rrect(cx, cz, w, h, rc, n=10):
     pts = []
     for qx, qz, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
@@ -136,14 +142,16 @@ WALLS = {}
 
 # 1. Visor de una pieza: lámina de 2 mm en semielipse, recortada por un contorno frontal todo curvo
 ext('lente', 'Visor: lámina reflectante negra 2 mm (opaca, planta elíptica)', band(0, 2, -TV, TV, 90), [0, 0, -33], XY, 58, color=LENS, fin='espejo')
-outline = catmull(mirror_x([(0, 19.6), (30, 20.6), (54, 21.2), (66.5, 21.6), (71.8, 19.6), (73.6, 11), (73, -4),
-                            (67, -19.5), (57, -27), (44, -29.2), (31, -27.4), (21.5, -21), (14, -13.2), (7, -9.6), (0, -9)]), 10)
-ext('contorno', 'Contorno frontal ≈146 × 51, sin tramos rectos (intersección)', loop(outline), [0, 0, 0], XZ, 90, op='int', color=LENS, sym=1)
+top_side = [(0, 19.6), (30, 20.6), (50, 21.6), (57.5, 22.0)] + [(y2x(y), Tl(y)) for y in (20, 26, 32, 38, 43, 47.6)]
+bot_side = [(y2x(y), Bvis(y)) for y in (47.6, 43, 38, 32, 26, 20, 14.5, 9.5)]
+outline = catmull(mirror_x(top_side + [(78.4, Tl(48.5) - 1), (78.4, Bl(48.5) + 1)] + bot_side +
+                           [(44, Bvis(3.8)), (31, -27.4), (21.5, -21), (14, -13.2), (7, -9.6), (0, -9)]), 10)
+ext('contorno', 'Contorno frontal: el visor llega hasta la bisagra; bordes que continúan en las patillas (intersección)', loop(outline), [0, 0, 0], XZ, 90, op='int', color=LENS, sym=1)
 
 # 2. Montura tras el visor: ceja continua y terminal con la misma sección que el frente de la patilla
-ext('ceja', 'Montura superior (ceja) con canal del cable, oculta tras el visor', band(2.1, 7.8, -TE, TE, 90), [0, 0, 3.5], XY, 13, b=1.5, bs=4)
+ext('ceja', 'Montura superior (ceja) con canal del cable, oculta tras el visor', band(2.1, 7.8, -TE, TE, 96), [0, 0, 3.5], XY, 13, b=1.5, bs=4)
 _, _, top0, bot0 = sec(Y0)
-ext('terminal', 'Terminal: continúa el visor con la sección del frente de la patilla', band(0, 12, TV - .4, 86, 30), [0, 0, bot0], XY, top0 - bot0, b=3.2, bs=6, mir=MX)
+ext('terminal', 'Terminal tras el visor (soporte de la bisagra, oculto)', band(2.1, r(y2x(Y0 - .4) - X_IN), 70, 88, 30), [0, 0, bot0 + 1.6], XY, r(top0 - bot0 - 3.2), b=2, bs=4, mir=MX)
 box('junta', 'Plano de la bisagra: corte recto del terminal (junta 0,4 mm)', [30, 30, 60], [75, Y0 - .4 + 15, 10], op='sub', mir=MX)
 # 3. Puente central: cámara, sensor de distancia y LED
 TP = t_at_x(15)
@@ -160,27 +168,36 @@ nose.sort(key=lambda p: p[0])
 lo = [(x, z + .4) for x, z in nose]; hi = [(x, z + 3.6) for x, z in reversed(nose)]
 ext('apoyo_nasal', 'Apoyo nasal integrado (reborde continuo, sin plaquetas)', loop(catmull(lo[::3] + hi[::3], 6)), [0, 0, 0], XZ, 9.6, sym=1, b=1.4, bs=4)
 
-# 5. Patillas: secciones redondeadas recubiertas (loft) de 13 × 26 en la bisagra a 4,8 × 7 en la oreja
-ys = [Y0, Y0 + .7, Y0 + 1.8, Y0 + 3.4]
-ys += [Y0 + 3.4 + (YE - Y0 - 3.4) * (i / 30) for i in range(1, 31)]
-scl = {}
+# 5. Patillas: secciones redondeadas recubiertas (loft) de 12,4 × 33,6 en la bisagra a 4,8 × 8,3 en la oreja
+ys = [Y0 + (YI - Y0) * (i / 32) for i in range(33)]
 for i in range(len(ys) - 1):
-    o = {"id": f'patilla_{i:02d}', "name": f'Patilla continua · tramo {i + 1}', "type": "loft", "op": "add", "color": FR, "hidden": False,
-         "p": {"h": r(ys[i + 1] - ys[i]), "n": 64}, "pos": [0, r(ys[i]), 0], "rot": [-90, 0, 0],
-         "sk": {"loops": [section_loop(ys[i], scl.get(i, 1))]}, "sk2": {"loops": [section_loop(ys[i + 1], scl.get(i + 1, 1))]}, "mir": MX}
-    objs.append(o)
-# gancho de la oreja: continúa la sección final (4,8 × 7) y cae en curva
-w1, h1, t1, b1 = sec(YE); _, _, t14, b14 = sec(YE - 10)
-hook = catmull([(YE - 10, t14 - .15), (YE, t1 - .1), (157, t1 - 2.4), (162.2, t1 - 9), (164.4, -4), (163.8, -14), (161.4, -21),
-                (158.6, -22.8), (156.4, -20.6), (157.6, -12), (157.2, -3), (154.2, b1 - 2.6), (YE, b1 + .1), (YE - 10, b14 + .15)], 10)
-ext('gancho', 'Gancho de la oreja (continuación de la patilla)', loop(hook), [X_IN + W1 / 2, 0, 0], YZ, W1 - .2, sym=1, b=1.4, bs=4, mir=MX)
+    objs.append({"id": f'patilla_{i:02d}', "name": f'Patilla continua · tramo {i + 1}', "type": "loft", "op": "add", "color": FR, "hidden": False,
+                 "p": {"h": r(ys[i + 1] - ys[i]), "n": 64}, "pos": [0, r(ys[i]), 0], "rot": [-90, 0, 0],
+                 "sk": {"loops": [section_loop(ys[i])]}, "sk2": {"loops": [section_loop(ys[i + 1])]}, "mir": MX})
+# gancho de la oreja: la línea central sigue la patilla y, desde la inflexión, cae en una curva de curvatura creciente
+cz = lambda y: (Tl(y) + Bl(y)) / 2
+ctrl = [(YI - 14, cz(YI - 14)), (YI - 7, cz(YI - 7)), (YI, cz(YI)), (YI + 7, cz(YI) + .3), (YI + 13.5, cz(YI) - .9),
+        (YI + 19.5, cz(YI) - 4.4), (YI + 24.2, cz(YI) - 10.6), (YI + 27, cz(YI) - 18.4), (YI + 27.6, cz(YI) - 26), (YI + 26.6, cz(YI) - 32)]
+C = catmull(ctrl, 10, closed=False)
+L = [0]
+for a, b in zip(C, C[1:]): L.append(L[-1] + math.dist(a, b))
+up, dn = [], []
+for i, (py, pz) in enumerate(C):
+    a, b = C[max(i - 1, 0)], C[min(i + 1, len(C) - 1)]
+    ty, tz = b[0] - a[0], b[1] - a[1]; tl = math.hypot(ty, tz); ny, nz = -tz / tl, ty / tl
+    hw = (Tl(py) - Bl(py)) / 2 - .12 if py <= YI else ((Tl(YI) - Bl(YI)) / 2 - .12) * (1 - .3 * min(1, (L[i] - L[C.index(min(C, key=lambda q: abs(q[0] - YI)))]) / 42))
+    up.append((py + ny * hw, pz + nz * hw)); dn.append((py - ny * hw, pz - nz * hw))
+ey, ez = C[-1]; ty, tz = C[-1][0] - C[-2][0], C[-1][1] - C[-2][1]; ang = math.atan2(tz, ty); hw_end = math.dist(up[-1], dn[-1]) / 2
+cap = [(ey + hw_end * math.cos(ang + math.pi / 2 - math.pi * k / 10), ez + hw_end * math.sin(ang + math.pi / 2 - math.pi * k / 10)) for k in range(1, 10)]
+hook = up + cap + dn[::-1]
+ext('gancho', 'Gancho de la oreja (continuación de la patilla, curva de curvatura creciente)', loop(hook), [X_IN + W1 / 2, 0, 0], YZ, W1 - .2, sym=1, b=1.4, bs=4, mir=MX)
 
 # vaciado interior: la patilla es una carcasa (1,3 mm; 2,6 mm en la cara interior, donde apoyan las tapas)
 def inner_loop(y):
     w, h, top, bot = sec(y); rc = max(min(w, h) * .28 - 1.3, .6)
     x0, x1, z0, z1 = X_IN + 2.6, X_IN + w - 1.3, bot + 1.3, top - 1.3
     return loop([(x, -z) for x, z in rrect((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, min(rc, (x1 - x0) / 2 - .01, (z1 - z0) / 2 - .01))])
-yi = [Y0 + 3.4 + (YE - 6 - Y0 - 3.4) * i / 20 for i in range(21)]
+yi = [Y0 + 3.4 + (YI - 6 - Y0 - 3.4) * i / 20 for i in range(21)]
 for i in range(20):
     objs.append({"id": f'vaciado_{i:02d}', "name": f'Vaciado interior de la patilla · tramo {i + 1}', "type": "loft", "op": "sub", "color": FR, "hidden": False,
                  "p": {"h": r(yi[i + 1] - yi[i]), "n": 48}, "pos": [0, r(yi[i]), 0], "rot": [-90, 0, 0],
@@ -226,8 +243,9 @@ for j, u in enumerate([-5.4, -2.7, 0, 2.7, 5.4]):
 wb, _, _, _ = sec(yxc)
 ext('boton', 'Botón táctil (cúpula baja en la cara exterior)', ellipse_loop(yxc, r(zmid(yxc) + 2), 3.4, 3.4), [-(X_IN + wb), 0, 0], YZ, 1.6, sym=1, b=.7, bs=4, color='#2a2b2e')
 # izquierda (+X): batería y motor
-yb = Y0 + 5.6
-pocket('bateria', 'Batería 30 × 20 × 6', +1, yb, (6.4, 30.4, 20.4), r(zmid(yb + 15)))
+yb = Y0 + 2.8
+ZB = r((Tl(yb + 30.4) + Bl(yb + 30.4)) / 2)      # la sección baja hacia atrás: centrada en el extremo trasero
+pocket('bateria', 'Batería 30 × 20 × 6', +1, yb, (6.4, 30.4, 20.4), ZB, screws=False)
 ym_i = yb + 30.4 + 3.4
 pocket('motor_i', 'Motor de vibración Ø8 × 3,2', +1, ym_i, (3.6, 8.6, 8.6), r(zmid(ym_i + 4.3)), screws=False)
 
@@ -237,7 +255,7 @@ box('ref_camara', 'Cámara 8,5 × 8,5 × 5 (referencia)', [8.5, 5, 8.5], [0, -0.
 cyl('ref_objetivo', 'Objetivo de la cámara (referencia, visible a través del visor)', 2.4, 1.6, [0, -4.0, 4.3], rot=(90, 0, 0), color='#2c3f63', fin='brillo')
 box('ref_sensor', 'Sensor de distancia 10 × 7 × 2 (referencia)', [10, 2, 7], [0, -2.6, -4.6], color='#6b2a6b')
 box('ref_xiao', 'XIAO ESP32-S3 21 × 17,8 × 9 (referencia, de pie)', [9, 17.8, 21], [-(X_IN + 1.2 + 4.7), yxc, r(zmid(yx + 9))], color=G)
-box('ref_bateria', 'Batería 30 × 20 × 6 (referencia)', [6, 30, 20], [X_IN + 1.2 + 3.2, yb + 15.2, r(zmid(yb + 15))], color='#c9b037')
+box('ref_bateria', 'Batería 30 × 20 × 6 (referencia)', [6, 30, 20], [X_IN + 1.2 + 3.2, yb + 15.2, ZB], color='#c9b037')
 cyl('ref_motor_d', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [-(X_IN + 1.2 + 1.8), ym_d + 4.3, r(zmid(ym_d + 4.3))], rot=(0, 90, 0), color='#8a8f96')
 cyl('ref_motor_i', 'Motor de vibración Ø8 × 3,2 (referencia)', 4, 3.2, [X_IN + 1.2 + 1.8, ym_i + 4.3, r(zmid(ym_i + 4.3))], rot=(0, 90, 0), color='#8a8f96')
 box('ref_altavoz', 'Altavoz 15 × 11 × 3,5 (referencia)', [3.5, 15, 11], [-(X_IN + 1.2 + 1.95), ysc, r(zmid(ys_d + 7.7))], color='#8a8f96')
