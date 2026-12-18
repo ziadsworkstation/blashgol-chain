@@ -14,7 +14,7 @@ def part(o):
     if i.startswith('ref_'): return None
     if i.startswith('tapa_'): return 'tapas'
     if i.startswith('tornillo_'): return None
-    if i.startswith(('patilla', 'gancho', 'nudillo_p', 'brazo_p', 'pilar_', 'boton')): return 'patillas'
+    if i.startswith(('patilla', 'nudillo_p', 'brazo_p', 'pilar_', 'boton')): return 'patillas'
     return 'montura'
 
 res = {}

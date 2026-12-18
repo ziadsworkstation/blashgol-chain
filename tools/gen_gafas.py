@@ -108,10 +108,11 @@ TE = 84.0
 # ---------- patilla: un solo cuerpo continuo que va de ancho (bisagra) a estrecho (oreja)
 W0, W1 = 12.8, 4.8                            # ancho en la bisagra → en la oreja
 X_IN = r(y2x(Y0 - .4) - W0)                   # cara interior plana; la cara exterior enrasa con el visor en la bisagra
+def wid(s):                                   # ancho: de W0 a W1 con pendiente y curvatura nulas al llegar a W1 (sin arista)
+    s = min(max(s, 0), 1)
+    return W1 + (W0 - W1) * (1 - s ** 4) ** 3
 def sec(y):
-    s = min(max((y - Y0) / (YI - Y0), 0), 1)
-    w = W1 + (W0 - W1) * (1 - s ** 2.4)
-    return w, Tl(y) - Bl(y), Tl(y), Bl(y)
+    return wid((y - Y0) / (YI - Y0)), Tl(y) - Bl(y), Tl(y), Bl(y)
 def rrect(cx, cz, w, h, rc, n=10):
     pts = []
     for qx, qz, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
@@ -173,30 +174,60 @@ KR, KH, KG = 2.3, 5.0, 0.4                           # radio, alto de cada nudil
 HX, HY = r(X_IN - 1.0), r(Y0 - .2)                   # eje vertical 1 mm por dentro de la cara interior
 ZCAB = 13.2                                          # altura del cable (centro del canal de la ceja)
 cyl('holgura_t', 'Holgura del terminal alrededor del nudillo de la patilla', KR + .3, KH + 2 * KG, [HX, HY, r(zc0)], op='sub', mir=MX)
-# 5. Patillas: una sola pieza maciza recubierta por 33 secciones (de 12,8 × 33,6 en la bisagra a 4,8 × 8,3 en la oreja).
-#    Maciza a propósito: el relleno interior lo genera el laminador (giroide 15–20 %), así no quedan huecos cerrados en el modelo.
-ys = [Y0 + (YI - Y0) * (i / 32) for i in range(33)]
-objs.append({"id": 'patilla', "name": 'Patilla continua (una pieza, maciza)', "type": "loft", "op": "add", "color": FR, "hidden": False,
-             "p": {"h": r(YI - Y0), "n": 64}, "pos": [0, Y0, 0], "rot": [-90, 0, 0],
-             "sk": {"loops": [section_loop(ys[0])]}, "sk2": {"loops": [section_loop(ys[-1])]},
-             "secs": [{"z": r(y - Y0), "loop": section_loop(y)} for y in ys], "mir": MX})
-# gancho de la oreja: la línea central sigue la patilla y, desde la inflexión, cae en una curva de curvatura creciente
+# 5. Patillas: una sola pieza maciza, de la bisagra a la punta del gancho, barrida a lo largo de una línea central que es
+#    una B-spline cúbica (tramos de Bézier con continuidad de curvatura C2): recta en la zona de los componentes y, desde ahí,
+#    curvatura que crece sin saltos hasta el gancho de la oreja. Las secciones (rectángulo redondeado) varían de forma suave
+#    (ancho, alto e inclinación con derivadas nulas en las uniones), así no aparece ninguna arista ni escalón.
+#    Maciza a propósito: el relleno interior lo genera el laminador (giroide 15–20 %), así no quedan huecos cerrados.
+def bspline(P, n):
+    k, m = 3, len(P); kn = [0.] * k + [i / (m - k) for i in range(m - k + 1)] + [1.] * k
+    def at(t):
+        i = min(max(max(j for j in range(len(kn) - 1) if kn[j] <= t), k), m - 1)
+        d = [list(P[j + i - k]) for j in range(k + 1)]
+        for rr in range(1, k + 1):
+            for j in range(k, rr - 1, -1):
+                al = (t - kn[j + i - k]) / (kn[j + 1 + i - rr] - kn[j + i - k]); d[j] = [(1 - al) * u + al * v for u, v in zip(d[j - 1], d[j])]
+        return d[k]
+    return [at(min(i / n, 1 - 1e-9)) for i in range(n + 1)]
 cz = lambda y: (Tl(y) + Bl(y)) / 2
-ctrl = [(YI - 14, cz(YI - 14)), (YI - 7, cz(YI - 7)), (YI, cz(YI)), (YI + 7, cz(YI) + .3), (YI + 13.5, cz(YI) - .9),
-        (YI + 19.5, cz(YI) - 4.4), (YI + 24.2, cz(YI) - 10.6), (YI + 27, cz(YI) - 18.4), (YI + 27.6, cz(YI) - 26), (YI + 26.6, cz(YI) - 32)]
-C = catmull(ctrl, 10, closed=False)
-L = [0]
-for a, b in zip(C, C[1:]): L.append(L[-1] + math.dist(a, b))
-up, dn = [], []
-for i, (py, pz) in enumerate(C):
-    a, b = C[max(i - 1, 0)], C[min(i + 1, len(C) - 1)]
-    ty, tz = b[0] - a[0], b[1] - a[1]; tl = math.hypot(ty, tz); ny, nz = -tz / tl, ty / tl
-    hw = (Tl(py) - Bl(py)) / 2 - .12 if py <= YI else ((Tl(YI) - Bl(YI)) / 2 - .12) * (1 - .3 * min(1, (L[i] - L[C.index(min(C, key=lambda q: abs(q[0] - YI)))]) / 42))
-    up.append((py + ny * hw, pz + nz * hw)); dn.append((py - ny * hw, pz - nz * hw))
-ey, ez = C[-1]; ty, tz = C[-1][0] - C[-2][0], C[-1][1] - C[-2][1]; ang = math.atan2(tz, ty); hw_end = math.dist(up[-1], dn[-1]) / 2
-cap = [(ey + hw_end * math.cos(ang + math.pi / 2 - math.pi * k / 10), ez + hw_end * math.sin(ang + math.pi / 2 - math.pi * k / 10)) for k in range(1, 10)]
-hook = up + cap + dn[::-1]
-ext('gancho', 'Gancho de la oreja (continuación de la patilla, curva de curvatura creciente)', loop(hook), [X_IN + W1 / 2, 0, 0], YZ, W1, sym=1, b=1.4, bs=4, mir=MX)
+c0 = cz(YI)
+CP = [(y, cz(y)) for y in (Y0, Y0 + 25, Y0 + 50, YI - 8, YI + 3)] + \
+     [(YI + 14, c0), (YI + 22.5, c0 - 6.5), (YI + 27, c0 - 17.5), (YI + 26.5, c0 - 27), (YI + 24.8, c0 - 32.5)]
+CL = bspline(CP, 3000)
+SL = [0.]
+for p_, q_ in zip(CL, CL[1:]): SL.append(SL[-1] + math.dist(p_, q_))
+def along(s):                                        # punto y tangente de la línea central a la distancia s
+    i = min(max(next((j for j in range(len(SL)) if SL[j] >= s), len(SL) - 1), 1), len(SL) - 1)
+    t = (s - SL[i - 1]) / max(SL[i] - SL[i - 1], 1e-9); p_ = [u + (v - u) * t for u, v in zip(CL[i - 1], CL[i])]
+    a_, b_ = CL[max(i - 4, 0)], CL[min(i + 3, len(CL) - 1)]; return p_, math.atan2(b_[1] - a_[1], b_[0] - a_[0])
+SE = SL[-1]; KS = math.hypot(1, (cz(YI) - cz(Y0)) / (YI - Y0))      # recta: s = (y − Y0)·KS
+SI = (YI - Y0) * KS
+def smooth5(u): u = min(max(u, 0), 1); return u ** 3 * (10 - 15 * u + 6 * u * u)
+H_I, DH = Tl(YI) - Bl(YI), -(.07 + KB) / KS          # alto y pendiente al final del tramo recto
+H_E, LH = 5.9, 26.                                   # alto en el gancho y distancia en la que se llega a él
+def alto(s):
+    if s <= SI: y = Y0 + s / KS; return Tl(y) - Bl(y)
+    u = min((s - SI) / LH, 1)                        # Hermite quíntico: valor y pendiente del tramo recto → H_E con pendiente y curvatura 0
+    h0, h1, m0 = H_I, H_E, DH * LH
+    H = [1 - 10 * u**3 + 15 * u**4 - 6 * u**5, u - 6 * u**3 + 8 * u**4 - 3 * u**5, 10 * u**3 - 15 * u**4 + 6 * u**5]
+    return h0 * H[0] + m0 * H[1] + h1 * H[2]
+R_TIP = W1 / 2                                       # punta: casquete elíptico
+def tsec(s):
+    p_, th = along(s)
+    w, h = wid(s / SI), alto(s)
+    a = th * smooth5((s - (SI - 22)) / 26)            # secciones verticales en el tramo recto (bisagra y bolsillos); luego perpendiculares
+    e = s - (SE - R_TIP); k = math.sqrt(max(1 - (e / R_TIP) ** 2, .02)) if e > 0 else 1
+    cx = X_IN + w / 2; w2, h2 = w * k, h * k; rc = min(w2, h2) * .28
+    lp = loop([(x, -z) for x, z in rrect(cx, 0, w2, h2, rc)])
+    return {"z": r(p_[0] - Y0), "y": r(-p_[1]), "a": r(math.degrees(a)), "loop": lp}
+SS = [i * 2.0 for i in range(int((SI - 24) / 2))] + [SI - 24 + i * .9 for i in range(int((SE - R_TIP - (SI - 24)) / .9))] + \
+     [SE - R_TIP + R_TIP * math.sin(math.pi / 2 * i / 8) for i in range(9)]
+SECS = [tsec(s) for s in SS]
+objs.append({"id": 'patilla', "name": 'Patilla continua con gancho (una pieza maciza barrida por una B-spline)', "type": "loft", "op": "add", "color": FR,
+             "hidden": False, "p": {"h": r(max(q["z"] for q in SECS)), "n": 64}, "pos": [0, Y0, 0], "rot": [-90, 0, 0],
+             "sk": {"loops": [SECS[0]["loop"]]}, "sk2": {"loops": [SECS[-1]["loop"]]}, "secs": SECS, "mir": MX})
+print('patilla:', len(SECS), 'secciones · longitud', round(SE, 1), 'mm · radio mín. de la línea central',
+      round(min(1 / max(abs(math.atan2(math.sin(along(s + .5)[1] - along(s - .5)[1]), math.cos(along(s + .5)[1] - along(s - .5)[1]))), 1e-9) for s in [x * .5 for x in range(2, int(SE * 2) - 2)]), 1), 'mm', file=sys.stderr)
 
 # 6. Bisagra de tres nudillos (montura arriba y abajo, patilla en el centro), con el eje 1 mm por dentro de la cara interior:
 #    todos los puntos de la patilla quedan por delante del eje, así al plegarla hacia dentro se aleja del terminal y,

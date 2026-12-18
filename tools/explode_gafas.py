@@ -17,7 +17,7 @@ PARTS = {
     'visor': r'lente$',
     'frente': r'(ceja|terminal|puente|apoyo_nasal|nudillo_m\w|brazo_m\w)$',
     'camara': r'ref_(camara|objetivo|sensor)$',
-    'patilla': r'(patilla(_\d+)?|gancho|nudillo_p|brazo_p|boton|pilar_\w+)$',
+    'patilla': r'(patilla(_\d+)?|nudillo_p|brazo_p|boton|pilar_\w+)$',
     'tapas': r'(tapa_\w+|tornillo_\w+)$',
     'componentes': r'ref_(xiao|bateria|motor_d|motor_i|altavoz)$',
 }

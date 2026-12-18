@@ -76,6 +76,77 @@ M = {
     'varilla': mat('varilla_incienso', srgb('#5b3220'), rough=.85),
     'brasa': mat('brasa', srgb('#ff6a2a'), rough=.6),
 }
+# ---------- FOTO=1: acabados de objeto real (textura y cantos) y estudio que sigue a la cámara
+FOTO = os.environ.get('FOTO') == '1'
+def acabado(m, bevel=.00035, grano=None, capas=0., piel=None, rvar=0., cepillado=0., sss=0.):
+    """Añade al material: canto redondeado (Bevel), relieve físico en metros (grano, líneas de capa de impresión 0,2 mm,
+    piel de naranja de la pintura en polvo, rayado de cepillado) y variación de rugosidad."""
+    nt = m.node_tree; b = nt.nodes['Principled BSDF']; N = nt.nodes.new; Lk = nt.links.new
+    tc = N('ShaderNodeTexCoord')
+    def noise(scale, detail=4., stretch=None):
+        n = N('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = scale; n.inputs['Detail'].default_value = detail
+        if stretch:
+            mp = N('ShaderNodeMapping'); mp.inputs['Scale'].default_value = stretch; Lk(tc.outputs['Object'], mp.inputs['Vector']); Lk(mp.outputs['Vector'], n.inputs['Vector'])
+        else: Lk(tc.outputs['Object'], n.inputs['Vector'])
+        return n.outputs['Fac']
+    def mul(x, k):
+        q = N('ShaderNodeMath'); q.operation = 'MULTIPLY'; Lk(x, q.inputs[0]); q.inputs[1].default_value = k; return q.outputs[0]
+    def add(x, y):
+        q = N('ShaderNodeMath'); q.operation = 'ADD'; Lk(x, q.inputs[0]); Lk(y, q.inputs[1]); return q.outputs[0]
+    h = None
+    if grano: h = mul(noise(grano[0], 8.), grano[1])
+    if capas:                                    # líneas de capa: sin(2π·z/0,2 mm + irregularidad)
+        sp = N('ShaderNodeSeparateXYZ'); Lk(tc.outputs['Object'], sp.inputs['Vector'])
+        ph = add(mul(sp.outputs['Z'], 2 * math.pi / .0002), mul(noise(800., 2.), 1.2))
+        sn = N('ShaderNodeMath'); sn.operation = 'SINE'; Lk(ph, sn.inputs[0]); c = mul(sn.outputs[0], capas)
+        h = add(h, c) if h else c
+    if piel:
+        c = mul(noise(piel[0], 2.), piel[1]); h = add(h, c) if h else c
+    if cepillado:
+        c = mul(noise(1., 6., (25., 6000., 6000.)), cepillado); h = add(h, c) if h else c
+        cx = N('ShaderNodeCombineXYZ'); cx.inputs['X'].default_value = 1
+        b.inputs['Anisotropic'].default_value = .7; Lk(cx.outputs['Vector'], b.inputs['Tangent'])
+    nrm = None
+    if bevel:
+        bv = N('ShaderNodeBevel'); bv.samples = 8; bv.inputs['Radius'].default_value = bevel; nrm = bv.outputs['Normal']
+    if h is not None:
+        bp = N('ShaderNodeBump'); bp.inputs['Strength'].default_value = 1.; bp.inputs['Distance'].default_value = 1.
+        Lk(h, bp.inputs['Height'])
+        if nrm: Lk(nrm, bp.inputs['Normal'])
+        nrm = bp.outputs['Normal']
+    if nrm:
+        for l in list(b.inputs['Normal'].links): nt.links.remove(l)
+        Lk(nrm, b.inputs['Normal'])
+        if b.inputs['Coat Weight'].default_value > 0 and bevel:
+            Lk(bv.outputs['Normal'], b.inputs['Coat Normal'])
+    if rvar:
+        r0 = b.inputs['Roughness'].default_value
+        mr = N('ShaderNodeMapRange'); Lk(noise(900., 3.), mr.inputs['Value'])
+        mr.inputs['From Min'].default_value = .3; mr.inputs['From Max'].default_value = .7
+        mr.inputs['To Min'].default_value = max(r0 - rvar, 0); mr.inputs['To Max'].default_value = r0 + rvar
+        Lk(mr.outputs['Result'], b.inputs['Roughness'])
+    if sss:
+        b.inputs['Subsurface Weight'].default_value = sss; b.inputs['Subsurface Radius'].default_value = (1., .85, .7)
+        b.inputs['Subsurface Scale'].default_value = .0008
+    return m
+if FOTO:
+    P_ = lambda k, **kw: acabado(M[k], **kw)
+    if CROMO:
+        for k in ('pa12', 'tapa', 'boton'): P_(k, grano=(3500., 3e-6), rvar=.04)
+    else:
+        b_ = M['pa12'].node_tree.nodes['Principled BSDF']
+        b_.inputs['Base Color'].default_value = (*srgb('#e9e6e0' if BLANCO else '#141517'), 1); b_.inputs['Roughness'].default_value = .5 if BLANCO else .46
+        P_('pa12', grano=(4200., 4e-6), capas=5e-6, rvar=.03, sss=.12 if BLANCO else 0.)
+        P_('tapa', grano=(4200., 3e-6), capas=4e-6, rvar=.03, sss=.1 if BLANCO else 0.)
+        P_('boton', bevel=.0003, grano=(6000., 6e-6), rvar=.05)
+    P_('visor', bevel=.0003, rvar=.012)
+    P_('acero', bevel=.00015, grano=(9000., 1e-6))
+    P_('polvo', bevel=.0005, piel=(900., 9e-6), grano=(7000., 2e-6), rvar=.06)
+    M['polvo'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .5
+    P_('satinado', bevel=.0004, cepillado=2.5e-6, rvar=.05)
+    P_('metal', bevel=.0003, grano=(8000., 2e-6), rvar=.05)
+    P_('varilla', bevel=0, grano=(2500., 3e-5), rvar=.05)
+    M['satinado'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .26
 PIEZA = os.environ.get('PIEZA')      # soporte | bandeja: piezas del portainciensos (otra paleta de materiales)
 def classify(c):
     r, g, b, rough, metal = (c + [.55, .05])[:5]
@@ -157,8 +228,49 @@ area('relleno', 1.2, 1.2, 4, (.7, -.4, .25), (0, .03, .02), (.92, .95, 1))
 area('contra', .6, .25, 10, (.1, .55, .45), (0, .03, .02), (1, .95, .88))
 area('tira_sup', 1.4, .06, 9, (0, -.35, .42), (0, .0, .02), (1, 1, 1))
 area('tira_lat', .05, .9, 6, (-.55, -.25, .12), (0, .0, .02), (1, 1, 1))
+if FOTO:   # quitar el estudio fijo: el estudio FOTO va unido a la cámara (misma luz en todas las vistas, como en una sesión de fotos)
+    for o in [o for o in col.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
+    RIG = bpy.data.objects.new('estudio', None); col.objects.link(RIG); RIG.rotation_mode = 'QUATERNION'
+    def foco(name, sx, sy, energy, loc, color=(1, 1, 1), sombra=True, brillo=True):
+        l = bpy.data.lights.new(name, 'AREA'); l.shape = 'RECTANGLE'; l.size = sx; l.size_y = sy; l.energy = energy; l.color = color
+        l.use_shadow = sombra
+        o = bpy.data.objects.new(name, l); col.objects.link(o); o.parent = RIG; o.location = loc
+        o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (-Vector(loc)).to_track_quat('-Z', 'Y'); o.visible_camera = False
+        o.visible_glossy = brillo; return o
+    def tarjeta(name, sx, sy, loc, strength, rot=0.):
+        """Panel difusor que solo se ve en los reflejos: degradado suave, como un difusor de estudio real."""
+        me = bpy.data.meshes.new(name); me.from_pydata([(-sx / 2, -sy / 2, 0), (sx / 2, -sy / 2, 0), (sx / 2, sy / 2, 0), (-sx / 2, sy / 2, 0)], [], [(0, 1, 2, 3)])
+        me.uv_layers.new(); o = bpy.data.objects.new(name, me); col.objects.link(o); o.parent = RIG; o.location = loc
+        o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector(loc).to_track_quat('Z', 'Y')
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.remove(nt.nodes['Principled BSDF'])
+        em = nt.nodes.new('ShaderNodeEmission'); tc = nt.nodes.new('ShaderNodeTexCoord'); gr = nt.nodes.new('ShaderNodeTexGradient'); gr.gradient_type = 'QUADRATIC_SPHERE'
+        mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Location'].default_value = (-.5, -.5, 0); mp.inputs['Scale'].default_value = (1.6, 1.6, 1)
+        nt.links.new(tc.outputs['UV'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], gr.inputs['Vector'])
+        # UV (0..1) → centrado; esfera cuadrática: 1 en el centro, 0 en el borde
+        mp.inputs['Location'].default_value = (-.8, -.8, 0)
+        mt = nt.nodes.new('ShaderNodeMath'); mt.operation = 'MULTIPLY'; mt.inputs[1].default_value = strength
+        nt.links.new(gr.outputs['Fac'], mt.inputs[0]); nt.links.new(mt.outputs[0], em.inputs['Strength'])
+        nt.links.new(em.outputs['Emission'], nt.nodes['Material Output'].inputs['Surface']); me.materials.append(m)
+        o.visible_camera = False; o.visible_diffuse = False; o.visible_shadow = False; o.visible_transmission = False; o.visible_volume_scatter = False
+        return o
+    E = float(os.environ.get('LUZ', '1'))
+    # (local: +Z hacia la cámara, +Y arriba, +X derecha). Ventana arriba-izquierda (única que arroja sombra al fondo),
+    # relleno y cenital sin sombra, dos recortes traseros que dibujan el contorno, y difusores que se ven en los reflejos.
+    foco('ventana', .6, .45, 34 * E, (-.55, .6, .75), (1, .975, .95))
+    foco('relleno', 1.4, 1.2, 9 * E, (1.0, -.2, .7), (.96, .98, 1), brillo=False)
+    foco('cenital', 1.0, .8, 12 * E, (0, 1.1, .1))
+    foco('recorte_i', .12, 1.0, 30 * E, (-.75, .25, -.45), sombra=False)
+    foco('recorte_d', .12, 1.0, 26 * E, (.75, .3, -.4), sombra=False)
+    tarjeta('difusor_sup', 1.4, .7, (-.15, .75, .95), 2.2 * E)
+    tarjeta('difusor_lat', .5, 1.2, (.95, .05, .8), 1.2 * E)
+    CATCH = bpy.data.objects.new('sombra', bpy.data.meshes.new('sombra'))
+    CATCH.data.from_pydata([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [], [(0, 1, 2, 3)]); col.objects.link(CATCH)
+    CATCH.is_shadow_catcher = True; CATCH.visible_glossy = False; CATCH.visible_diffuse = False; CATCH.visible_shadow = False
+    CATCH.data.materials.append(mat('pared', (.8, .8, .8), rough=1.)); CATCH.rotation_mode = 'QUATERNION'
+    cyc.hide_render = True
 world = bpy.data.worlds.new('mundo'); sc.world = world; world.use_nodes = True
-bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (*srgb('#d8d3cc'), 1); bg.inputs['Strength'].default_value = .05 if os.environ.get('SUAVE') == '1' else .008
+bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = (*srgb('#d8d3cc'), 1); bg.inputs['Strength'].default_value = .22 if FOTO else .05 if os.environ.get('SUAVE') == '1' else .008
+if FOTO: bg.inputs['Color'].default_value = (1, 1, 1, 1)
 
 # ---------- render (SIN_FONDO=1 → PNG con alfa: el ciclorama no se ve pero sigue reflejándose en el visor)
 SIN_FONDO = os.environ.get('SIN_FONDO') == '1'
@@ -170,7 +282,7 @@ sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .01; sc.c
 sc.cycles.max_bounces = 10; sc.cycles.glossy_bounces = 6; sc.cycles.caustics_reflective = False; sc.cycles.caustics_refractive = False
 sc.render.resolution_x = WIDTH; sc.render.resolution_y = int(WIDTH * (3 / 4 if SIN_FONDO else 2 / 3))
 sc.view_settings.view_transform = 'AgX'
-for look in (('AgX - Base Contrast', 'Base Contrast') if os.environ.get('SUAVE') == '1' else ('AgX - Medium High Contrast', 'Medium High Contrast')):
+for look in (('AgX - Medium Contrast', 'Medium Contrast') if FOTO else ('AgX - Base Contrast', 'Base Contrast') if os.environ.get('SUAVE') == '1' else ('AgX - Medium High Contrast', 'Medium High Contrast')):
     try: sc.view_settings.look = look; break
     except Exception: pass
 sc.view_settings.exposure = float(os.environ.get('EXPO', '0'))
@@ -200,10 +312,10 @@ ORTO = os.environ.get('ORTO') == '1'
 if ORTO:          # vistas diédricas en proyección ortogonal (alzado, perfil, planta, posterior) encuadradas con la caja de la pieza
     import numpy as np
     bpy.context.view_layer.update()
-    allp = np.array([tuple(o.matrix_world @ v.co) for o in col.objects if o.type == 'MESH' and o.name != 'ciclorama' for v in o.data.vertices]) / S
+    allp = np.array([tuple(o.matrix_world @ v.co) for o in col.objects if o.type == 'MESH' and o.parent is None and o.name not in ('ciclorama', 'sombra') for v in o.data.vertices]) / S
     lo, hi = allp.min(0), allp.max(0); C = tuple((lo + hi) / 2); dx, dy, dz = hi - lo
     fy = -1 if os.environ.get('FRENTE', '-y') == '-y' else 1          # lado del que se mira el alzado
-    fit = lambda w, h: max(w, h * 4 / 3) * 1.14
+    fit = lambda w, h: max(w, h * 4 / 3) * (1.3 if FOTO else 1.14)
     SHOTS = [
         ('alzado', (C[0], C[1] + fy * 900, C[2]), C, fit(dx, dz), 0),
         ('perfil', (C[0] - 900, C[1], C[2]), C, fit(dy, dz), 0),
@@ -214,8 +326,20 @@ for name, pos, tgt, lens, fs in SHOTS:
     if ONLY and name not in ONLY: continue
     cam.location = Vector(pos) * S; dv = (Vector(tgt) - Vector(pos)) * S
     cam.rotation_mode = 'QUATERNION'; cam.rotation_quaternion = dv.to_track_quat('-Z', 'Y')
+    if FOTO:
+        RIG.location = Vector(tgt) * S; RIG.rotation_quaternion = cam.rotation_quaternion
+        vd = dv.normalized(); ext_ = [hi[i] - lo[i] for i in range(3)] if ORTO else [200, 200, 200]
+        depth = abs(vd.x) * ext_[0] + abs(vd.y) * ext_[1] + abs(vd.z) * ext_[2]
+        gap = float(os.environ.get('PEGADO_' + name.upper(), os.environ.get('SEPARACION', '15')))
+        CATCH.location = (Vector(tgt) + vd * (depth / 2 + gap)) * S; CATCH.scale = (.6, .6, .6)
+        CATCH.rotation_quaternion = (-vd).to_track_quat('Z', 'Y')
     camd.lens = 50 if ORTO else lens; camd.sensor_width = 36; camd.clip_start = .005
     camd.type = 'ORTHO' if ORTO else 'PERSP'; camd.ortho_scale = (lens if ORTO else 190) * S   # en ORTO, «focal» = ancho visto (mm)
     camd.dof.use_dof = fs > 0; camd.dof.aperture_fstop = fs; camd.dof.focus_distance = dv.length
     sc.render.filepath = os.path.join(out_dir, (PIEZA + '_' if PIEZA else 'gafas_blanco_' if BLANCO else 'gafas_cromo_' if CROMO else 'gafas_') + ('orto_' if ORTO else 'sf_' if SIN_FONDO and not EXPLO else '') + name + '.png')
-    bpy.ops.render.render(write_still=True); print('ok', name, flush=True)
+    bpy.ops.render.render(write_still=True); print('ok', name, 'ancho_mm', round(lens, 2) if ORTO else '', flush=True)
+    if FOTO and SIN_FONDO:   # máscara de la pieza (sin sombra), para poder dosificar la sombra al componer sobre blanco
+        fp, smp, bn = sc.render.filepath, sc.cycles.samples, sc.cycles.max_bounces
+        CATCH.hide_render = True; sc.cycles.samples = 16; sc.cycles.max_bounces = 0; sc.cycles.use_denoising = False
+        sc.render.filepath = fp[:-4] + '_mascara.png'; bpy.ops.render.render(write_still=True)
+        CATCH.hide_render = False; sc.cycles.samples = smp; sc.cycles.max_bounces = bn; sc.cycles.use_denoising = True; sc.render.filepath = fp

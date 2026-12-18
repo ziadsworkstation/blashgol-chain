@@ -22,22 +22,22 @@
   },
   {
    "archivo": "patilla_derecha.stl",
-   "volumen_cm3": 14.34,
+   "volumen_cm3": 13.82,
    "estanco": true,
    "medidas_mm": [
-    16.8,
-    115.0,
-    44.7
+    16.9,
+    113.9,
+    42.6
    ]
   },
   {
    "archivo": "patilla_izquierda.stl",
-   "volumen_cm3": 15.0,
+   "volumen_cm3": 14.49,
    "estanco": true,
    "medidas_mm": [
     16.1,
-    115.0,
-    44.7
+    113.9,
+    42.6
    ]
   },
   {

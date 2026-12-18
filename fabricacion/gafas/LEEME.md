@@ -41,7 +41,7 @@ Todos los STL son mallas cerradas (estancas), en mm, en la posición de montaje.
 
 - Ninguna pieza se solapa con otra.
 - Holguras: 0,2 mm entre el visor y la montura y 0,2 mm en la junta.
-- Cada patilla se pliega 110° sin chocar. Con una plegada, la otra llega a 72° y queda apoyada encima.
+- Cada patilla se pliega 110° sin chocar. Con una plegada, la otra llega a 74° y queda apoyada encima.
 
 ## Lista de compra
 
